@@ -130,7 +130,8 @@ Fais-le pas à pas, en lui demandant ce qu'il voit à chaque fois.
    (Sans Chrome : Safari → menu Fichier → « Ajouter au Dock… ».)
    Sur un grand écran, le bouton « fenêtres » en haut permet d'ouvrir jusqu'à 8 conversations côte à côte (⌥1… pour passer de l'une à l'autre).
 3. **Micro :** au premier toucher du micro, autoriser l'accès (Réglages Système → Confidentialité → Micro si besoin).
-4. **« Envoyer au Cockpit » sur Mac :** il ouvre `<adresse du Cockpit>/dictee/raccourci` dans Safari → l'app Raccourcis l'importe.
+4. **« Envoyer au Cockpit » sur Mac :** il ouvre `<adresse du Cockpit>/dictee/raccourci` dans Chrome → le fichier se télécharge
+   → il l'ouvre (double-clic dans Téléchargements) → l'app Raccourcis l'importe (« Ajouter le raccourci »).
    Dans Raccourcis : clic droit sur le raccourci → Détails → cocher « Utiliser comme action rapide » (et « Finder ») et
    « Afficher dans la feuille de partage ». Ensuite : clic droit sur un fichier dans le Finder → Actions rapides → Envoyer au Cockpit.
 
