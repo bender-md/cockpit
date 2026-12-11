@@ -1,0 +1,14 @@
+[Unit]
+Description=Token Tracker du Cockpit : collecte (quotas Claude, jetons, coût estimé)
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/cockpit/cockpit.env
+EnvironmentFile=-/etc/cockpit/secrets.env
+Environment=HOME=/root
+Environment=PATH=/opt/cockpit/claude/bin:/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/usr/bin/python3 /opt/cockpit/jetons/collecte.py construire
+TimeoutStartSec=600

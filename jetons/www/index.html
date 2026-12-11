@@ -1,0 +1,1261 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#EEEEEC">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Jetons">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="manifest" href="manifest.json">
+<title>Token Tracker</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #000;
+  --card: #0e0e0f;
+  --card-2: #151516;
+  --line: #222224;
+  --line-2: #2c2c2f;
+  --text: #f5f5f4;
+  --text-2: #a3a3a0;
+  --text-3: #6b6b68;
+  --empty: #1b1b1d;
+  --s1: #184f95; --s2: #256abf; --s3: #3987e5; --s4: #6da7ec; --s5: #9ec5f4;
+  --accent: #3987e5;
+  --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 48px 16px 64px; }
+.tab-num { font-variant-numeric: tabular-nums; }
+
+/* en-tête */
+header { text-align: center; }
+.logo { width: 84px; height: 84px; margin: 0 auto 18px; border-radius: 22px; display: grid; place-items: center;
+  background: linear-gradient(160deg, #f06a6a, #c8323a); box-shadow: 0 10px 50px rgba(220,60,70,.45), inset 0 1px 0 rgba(255,255,255,.25); }
+.logo svg { width: 36px; height: 36px; }
+h1 { font-size: 26px; font-weight: 650; margin: 0 0 8px; letter-spacing: -.01em; }
+.sous { color: var(--text-3); display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.badge { border: 1px solid var(--line-2); color: var(--text-2); border-radius: 999px; padding: 1px 9px; font-size: 12px; }
+
+/* filtres */
+.filtres { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 6px; margin: 30px 0 22px; }
+.seg button { background: none; border: 0; color: var(--text-3); font: inherit; font-size: 13px; padding: 5px 9px; border-radius: 8px; cursor: pointer; }
+.seg button:hover { color: var(--text-2); }
+.seg button.on { color: var(--text); font-weight: 600; }
+.btn-act { background: var(--card); color: var(--text); border: 1px solid var(--line-2); border-radius: 8px; font: inherit; font-size: 13px; padding: 5px 11px; margin-left: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.btn-act:hover { border-color: var(--text-3); }
+.btn-act:disabled { color: var(--text-3); cursor: wait; }
+.signal { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; color: var(--text-3); }
+.signal .btn-act { margin-left: 0; font-size: 13px; padding: 7px 12px; min-height: 40px; }
+.signal a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; display: inline-block; padding: 10px 0; }
+.signal .fait { color: var(--good); }
+.signal .rate { color: var(--warning); }
+.btn-act .tourne { display: inline-block; }
+.btn-act:disabled .tourne { animation: tourne 1s linear infinite; }
+@keyframes tourne { to { transform: rotate(360deg); } }
+.btn-recharge { text-decoration: none; margin-left: 0; background: #4d6bfe; border-color: #4d6bfe; color: #fff; font-weight: 600; }
+.btn-recharge:hover { background: #3d5bee; border-color: #3d5bee; }
+.fraicheur { color: var(--text-3); font-size: 12px; margin-left: 8px; white-space: nowrap; }
+select { min-width: 190px; }
+select { background: var(--card); color: var(--text-2); border: 1px solid var(--line-2); border-radius: 8px; font: inherit; font-size: 13px; padding: 5px 8px; margin-left: 8px; }
+
+/* cartes chiffres */
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.kpi { padding: 22px 12px; text-align: center; border-left: 1px solid var(--line); }
+.kpi:first-child { border-left: 0; }
+.kpi .v { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.kpi .l { color: var(--text-2); font-size: 12.5px; margin-top: 4px; }
+.kpi .n { color: var(--text-3); font-size: 11.5px; margin-top: 2px; }
+.kpis.petit { margin-top: 10px; background: transparent; }
+.kpis.petit .kpi { padding: 14px 10px; }
+.kpis.petit .v { font-size: 17px; }
+
+section { margin-top: 44px; }
+.titre { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+h2 { font-size: 15px; font-weight: 600; margin: 0; }
+.note { color: var(--text-3); font-size: 12px; }
+
+/* calendrier */
+.heat { overflow-x: auto; padding-bottom: 4px; }
+.heat svg { display: block; }
+.heat rect.c { rx: 3px; }
+.heat rect.c:hover { stroke: var(--text); stroke-width: 1.5; }
+.legende-heat { display: flex; justify-content: flex-end; align-items: center; gap: 4px; color: var(--text-3); font-size: 11.5px; margin-top: 8px; }
+.legende-heat .rampes { display: inline-flex; align-items: center; gap: 4px; }
+.legende-heat i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+.graphe svg { display: block; width: 100%; height: auto; overflow: visible; }
+.axe { fill: var(--text-3); font-size: 11px; }
+.grille { stroke: var(--line); stroke-width: 1; }
+
+/* listes */
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 44px; }
+.liste .row { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); position: relative; }
+.liste .row:last-child { border-bottom: 0; }
+.liste .nom { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.liste .val { color: var(--text-2); font-size: 13px; text-align: right; white-space: nowrap; }
+.liste .val b { color: var(--text); font-weight: 600; }
+.liste .barre { grid-column: 2 / 4; height: 3px; background: var(--empty); border-radius: 2px; overflow: hidden; margin-top: -4px; }
+.liste .barre i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.liste .row.clic { cursor: pointer; }
+.liste .row.clic:hover .nom { color: #fff; text-decoration: underline; text-decoration-color: var(--text-3); }
+.ico { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; }
+.vide { color: var(--text-3); padding: 14px 0; }
+
+/* blocs */
+.grille2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.grille2 > *, .cols > * { min-width: 0; }
+.bloc { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+.bloc h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
+.bloc .meta { color: var(--text-3); font-size: 12px; margin-bottom: 14px; overflow-wrap: anywhere; }
+.etat { font-size: 11.5px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--line-2); color: var(--text-2); white-space: nowrap; }
+.etat.ok::before { content: "● "; color: var(--good); }
+.etat.ko::before { content: "▲ "; color: var(--warning); }
+.jauge { margin: 12px 0 0; }
+.jauge .haut { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--text-2); margin-bottom: 5px; }
+.jauge .haut b { color: var(--text); }
+.jauge .rail { height: 8px; background: var(--empty); border-radius: 4px; overflow: hidden; }
+.jauge .rail i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.jauge .bas { font-size: 11.5px; color: var(--text-3); margin-top: 4px; }
+.gros { font-size: 30px; font-weight: 650; letter-spacing: -.02em; }
+.ligne-info { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
+.ligne-info b { color: var(--text); font-weight: 600; }
+.aide { margin-top: 12px; font-size: 12.5px; color: var(--text-2); }
+.aide code { display: block; margin-top: 6px; background: #000; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: var(--text); font-size: 12px; overflow-x: auto; white-space: nowrap; }
+details summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
+
+/* tableau sessions */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; color: var(--text-3); font-weight: 500; font-size: 12px; padding: 0 8px 8px 0; border-bottom: 1px solid var(--line); }
+td { padding: 10px 8px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td .t { color: var(--text); }
+td .s { color: var(--text-3); font-size: 12px; }
+.plus { margin-top: 12px; background: none; border: 1px solid var(--line-2); color: var(--text-2); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+
+footer { margin-top: 56px; text-align: center; color: var(--text-3); font-size: 12px; line-height: 1.7; }
+
+#bulle { position: fixed; pointer-events: none; background: #1d1d20; border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; color: var(--text); box-shadow: 0 8px 30px rgba(0,0,0,.5); z-index: 10; display: none; max-width: 280px; }
+#bulle .s { color: var(--text-2); }
+
+/* bloc « état en un coup d'œil » */
+.etat-bloc { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.etat-comptes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 24px; }
+.etat-compte h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.etat-compte h3 .pt { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.etat-compte h3 .pt.ko { background: var(--warning); }
+.etat-compte h3 .ko-txt { font-size: 11.5px; font-weight: 400; color: var(--warning); }
+.etat-compte h3 .prio { font-size: 11px; font-weight: 500; color: var(--text-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 0 7px; opacity: .8; }
+.etat-compte h3 .prio.actif { color: var(--good); border-color: var(--good); opacity: 1; }
+details.carte > summary { list-style: none; cursor: default; }
+details.carte > summary::-webkit-details-marker { display: none; }
+details.carte .resume { display: none; font-size: 12.5px; color: var(--text-2); margin-top: 6px; font-variant-numeric: tabular-nums; }
+details.carte > summary + .meta { margin-top: 2px; }
+.jg { display: grid; grid-template-columns: 62px 1fr 42px; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); margin: 5px 0 0; }
+.jg .rail { height: 7px; background: var(--empty); border-radius: 4px; overflow: hidden; }
+.jg .rail i { display: block; height: 100%; border-radius: 4px; }
+.jg b { color: var(--text); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.jg .rz { grid-column: 2 / 4; font-size: 11px; color: var(--text-3); margin-top: -3px; }
+#dictee .dz-tete { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+#dictee .dz-pt { width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
+#dictee .dz-tete .badge { font-weight: 400; }
+#dictee .dz-chiffres { display: grid; grid-template-columns: repeat(3, 1fr); margin: 12px 0 6px; text-align: center; }
+#dictee .dz-chiffres div { border-left: 1px solid var(--line); } #dictee .dz-chiffres div:first-child { border-left: 0; }
+#dictee .dz-chiffres b { display: block; font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; } #dictee .dz-chiffres span { font-size: 12px; color: var(--text-2); }
+#dictee .dz-comparo { display: grid; grid-template-columns: 76px 1fr 52px; gap: 6px 8px; align-items: center; font-size: 12.5px; color: var(--text-2); margin: 12px 0 4px; }
+#dictee .dz-comparo .rail { height: 7px; background: var(--empty); border-radius: 4px; overflow: hidden; } #dictee .dz-comparo .rail i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+#dictee .dz-comparo b { color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+#dictee .dz-note2 { font-size: 12.5px; color: var(--text-2); margin-top: 8px; } #dictee .dz-note2 b { color: var(--text); font-weight: 600; }
+#dictee .dz-note2.petite { font-size: 11.5px; color: var(--text-3); margin-top: 3px; }
+#dictee .dz-sec { margin-top: 12px; font-size: 12px; color: var(--text-3); }
+#dictee .jg { grid-template-columns: 118px 1fr 58px; }
+#dictee .jg .dz-note { grid-column: 2; margin: 0; }
+#dictee .dz-semaine { display: flex; align-items: flex-end; gap: 6px; height: 58px; margin-top: 8px; }
+#dictee .dz-semaine div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; color: var(--text-3); }
+#dictee .dz-semaine i { display: block; width: 100%; max-width: 26px; border-radius: 4px 4px 2px 2px; background: var(--accent); min-height: 2px; }
+.ea { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 12px; font-size: 13.5px; color: var(--text-2); }
+.ea b { color: var(--text); font-variant-numeric: tabular-nums; }
+.ea .s { color: var(--text-3); font-weight: 400; font-size: 12px; }
+.ea .rail { grid-column: 1 / 3; height: 5px; background: var(--empty); border-radius: 3px; overflow: hidden; }
+.ea .rail i { display: block; height: 100%; border-radius: 3px; }
+.etat-pied { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-3); display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: space-between; }
+.etat-pied a { color: var(--text-2); text-decoration: none; cursor: pointer; }
+
+/* sections repliables */
+.panneau > .titre h2 { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; display: inline-flex; align-items: center; gap: 8px; }
+.panneau > .titre h2::after { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--text-3); border-bottom: 2px solid var(--text-3); transform: rotate(45deg) translateY(-2px); transition: transform .2s; }
+.panneau.replie > .titre h2::after { transform: rotate(-45deg); }
+.panneau.replie > :not(.titre), .panneau.replie > .titre > :not(h2) { display: none !important; }
+.panneau.replie > .titre { margin-bottom: 0; }
+.panneau.replie { opacity: .75; }
+.controles-act { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.sep { width: 1px; height: 16px; background: var(--line-2); }
+.ligne-filtre { display: inline-flex; align-items: center; }
+.court { display: none; }
+.feuille { background: var(--card-2); border: 1px solid var(--line-2); border-radius: 12px; padding: 14px; font-size: 13.5px; color: var(--text-2); text-align: left; max-width: 520px; margin: 4px auto 0; }
+.feuille b { color: var(--text); }
+.feuille ol { margin: 8px 0 0; padding-left: 20px; }
+.feuille .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.feuille .btn-act { margin: 0; }
+.feuille .principal { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+header { position: relative; }
+#fraicheur-m { display: none; color: var(--text-3); font-size: 12px; }
+.voir-tout { width: 100%; margin-top: 8px; background: none; border: 1px solid var(--line); color: var(--text-2); border-radius: 10px; padding: 10px; font: inherit; font-size: 13px; cursor: pointer; }
+.carte-conv { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.carte-conv .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.carte-conv .droite { text-align: right; white-space: nowrap; }
+.carte-conv .meta { grid-column: 1 / 3; color: var(--text-3); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+
+@media (max-width: 760px) {
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .wrap { padding: 20px 14px 48px; }
+  header { display: grid; grid-template-columns: auto 1fr auto; column-gap: 12px; text-align: left; align-items: center; }
+  .logo { width: 44px; height: 44px; border-radius: 12px; margin: 0; grid-row: 1 / 3; box-shadow: 0 4px 20px rgba(220,60,70,.35); }
+  .logo svg { width: 20px; height: 20px; }
+  h1 { font-size: 19px; margin: 0; }
+  .sous { justify-content: flex-start; font-size: 13px; }
+  .filtres { position: sticky; top: 0; z-index: 5; margin: 14px -14px 14px; padding: calc(8px + env(safe-area-inset-top)) 14px 8px; background: rgba(0,0,0,.82); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); display: grid; gap: 8px; justify-content: stretch; }
+  .seg.defile { display: flex; overflow-x: auto; scrollbar-width: none; gap: 2px; -webkit-overflow-scrolling: touch; }
+  .seg.defile::-webkit-scrollbar { display: none; }
+  .seg button { flex: 0 0 auto; padding: 8px 11px; font-size: 14px; border-radius: 999px; }
+  .seg button.on { background: #1f1f22; }
+  .ligne-filtre { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  select { margin: 0; min-width: 0; font-size: 16px; padding: 9px 10px; border-radius: 10px; }
+  .btn-act { margin: 0; padding: 0 14px; min-height: 42px; border-radius: 10px; font-size: 15px; }
+  .txt-act { display: none; }
+  .filtres .fraicheur { display: none; }
+  #fraicheur-m { display: inline; }
+  .legende-heat .rampes { display: none; }
+  .kpi { padding: 14px 8px; }
+  .kpi .v { font-size: 20px; }
+  .kpi .l { font-size: 12px; }
+  .kpi .n { font-size: 11px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .kpis.petit .v { font-size: 16px; }
+  section { margin-top: 30px; }
+  section.cols > .panneau + .panneau { margin-top: 30px; }
+  .titre { margin-bottom: 10px; }
+  h2 { font-size: 16px; }
+  .panneau > .titre h2 { min-height: 32px; }
+  .controles-act { width: 100%; display: grid; gap: 6px; }
+  .controles-act .sep { display: none; }
+  .long { display: none; }
+  .court { display: inline; }
+  .liste .row { padding: 11px 0; }
+  .liste .val { font-size: 12.5px; }
+  .bloc { padding: 16px; border-radius: 14px; }
+  #comptes { gap: 8px; }
+  details.carte { padding: 12px 14px; }
+  details.carte > summary { cursor: pointer; }
+  details.carte > summary h3::after { content: "›"; display: inline-block; margin-left: 8px; color: var(--text-3); transition: transform .15s; }
+  details.carte[open] > summary h3::after { transform: rotate(90deg); }
+  details.carte:not([open]) .resume { display: block; }
+  details.carte[open] > summary { margin-bottom: 8px; }
+  .gros { font-size: 26px; }
+  .legende-heat { flex-wrap: wrap; }
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .kpi:nth-child(3) { border-left: 0; }
+  .kpi:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .cols, .grille2 { grid-template-columns: 1fr; }
+  .masque-mobile { display: none; }
+}
+
+/* comme une appli : pas de zoom au double-toucher, champs à 16 px (sinon l iPhone zoome en tapant) */
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}
+@media (max-width:860px){input,textarea,select{font-size:16px !important}}
+</style>
+<style>/* titre compact (17/10) */
+/* en-tête sobre (17/10) : petite pastille, nom, signature discrète, filet dégradé */
+.marque{display:flex;align-items:center;gap:11px;justify-content:center;position:relative;padding-bottom:14px}
+.marque::after{content:"";position:absolute;left:50%;bottom:0;width:120px;height:1px;transform:translateX(-50%);
+  background:linear-gradient(90deg,transparent,rgba(240,106,106,.65),transparent)}
+.marque-ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;
+  background:linear-gradient(160deg,#f06a6a,#c8323a);box-shadow:0 6px 22px rgba(220,60,70,.38),inset 0 1px 0 rgba(255,255,255,.25)}
+.marque-ic svg{width:14px;height:14px}
+h1#nom{font-size:19px;font-weight:650;letter-spacing:-.015em;margin:0;line-height:1}
+h1#nom span{font-weight:400;color:var(--text-3);letter-spacing:0;margin-left:2px}
+.maj{font-size:12px;color:var(--text-3);margin-top:5px;line-height:1;font-variant-numeric:tabular-nums}
+.maj.vieux{color:var(--serious)}
+@media (max-width:760px){header{grid-template-columns:1fr auto !important}
+  .marque{justify-content:flex-start;padding-bottom:12px}.marque::after{left:0;transform:none;width:140px;
+  background:linear-gradient(90deg,rgba(240,106,106,.65),transparent)}h1#nom{font-size:18px}}
+/* affiché dans le Cockpit : pas de marge d'encoche (le Cockpit s'en occupe) */
+.integre body{padding-top:0 !important}.integre .filtres{padding-top:8px !important}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600&display=swap">
+<style>
+/* Style aligné sur l'accueil du Cockpit :
+   fond clair uni, police Outfit, cartes en verre blanc, chiffres fins, pilule noire pour le choix actif.
+   Ce bloc ne fait que recolorer. */
+:root {
+  color-scheme: light;
+  --bg: #EEEEEC; --card: rgba(255,255,255,.78); --card-2: #FAFAF8; --line: #E4E3DF; --line-2: #D6D4CF;
+  --text: #141414; --text-2: #4A4744; --text-3: #6E6A66; --empty: #E4E3DF;
+  --s1: #DCEB9B; --s2: #B9D84A; --s3: #8DB52C; --s4: #5D7A18; --s5: #2F4010;
+  --accent: #141414;
+  --good: #5E8A12; --warning: #C88A0E; --serious: #C2602F; --critical: #B42318;
+}
+body { font-family: Outfit, -apple-system, "Helvetica Neue", Arial, sans-serif; font-size: 15px; }
+.marque-ic { background: #141414; box-shadow: 0 6px 20px rgba(0,0,0,.18); border-radius: 50%; width: 38px; height: 38px; }
+.marque-ic svg { fill: #D7F25C; width: 16px; height: 16px; }
+.marque::after { background: linear-gradient(90deg, transparent, rgba(20,20,20,.25), transparent); }
+h1#nom { font-weight: 500; font-size: 22px; }
+.logo { background: #141414; box-shadow: none; }
+
+/* cartes en verre blanc, très arrondies */
+.kpis, .etat-bloc, .bloc, details.carte, .feuille {
+  background: linear-gradient(135deg, rgba(255,255,255,.94), rgba(255,255,255,.66));
+  -webkit-backdrop-filter: blur(24px) saturate(150%); backdrop-filter: blur(24px) saturate(150%);
+  border: 1px solid rgba(255,255,255,.95); box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 12px 34px rgba(40,40,30,.08);
+  border-radius: 28px;
+}
+.kpi { border-left-color: var(--line); padding: 26px 12px; }
+.kpi .v { font-size: 34px; font-weight: 300; letter-spacing: -.02em; }
+.bloc .gros, .gros { font-weight: 300; }
+h2 { font-size: 19px; font-weight: 400; }
+.bloc h3, .etat-compte h3 { font-weight: 500; }
+
+/* choix de période : pilule noire */
+.seg button { border-radius: 999px; padding: 8px 14px; font-size: 14px; }
+.seg button.on { background: #141414; color: #fff; font-weight: 500; }
+.btn-act, select { background: rgba(255,255,255,.9); border: 1px solid rgba(255,255,255,.95); border-radius: 999px; color: var(--text); box-shadow: 0 6px 18px rgba(40,40,30,.06); padding: 8px 14px; }
+.etat { border-color: var(--line-2); background: #fff; }
+.btn-act.btn-recharge { background: #141414; border-color: #141414; color: #fff; }
+.btn-recharge:hover { background: #2a2a2e; border-color: #2a2a2e; }
+.feuille .principal { background: #141414; border-color: #141414; }
+
+/* barres et jauges : encre noire sur rail clair */
+.jauge .rail, .jg .rail, .ea .rail, .liste .barre { background: #E4E3DF; }
+.liste .row.clic:hover .nom { color: var(--text); }
+#bulle { background: #fff; border-color: var(--line); color: var(--text); box-shadow: 0 10px 30px rgba(40,40,30,.15); }
+.aide code { background: #fff; }
+.voir-tout, .plus { border-color: var(--line-2); background: rgba(255,255,255,.7); border-radius: 999px; }
+
+@media (max-width: 760px) {
+  .filtres { background: rgba(238,238,236,.88); }
+  .seg button.on { background: #141414; }
+  .bloc, details.carte, .kpis, .etat-bloc { border-radius: 24px; }
+  .marque::after { background: linear-gradient(90deg, rgba(20,20,20,.25), transparent); }
+}
+</style>
+<style>
+/* rangement : la phrase du compte en cours, une ligne par compte,
+   « Ta consommation » avec ses 4 chiffres, la Dictée visible et le reste en lignes repliables d'une phrase */
+.pt { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+.tt-verdict { display: flex; align-items: center; gap: 14px; padding: 18px 20px; margin-top: 4px; }
+.tt-verdict > .pt { width: 12px; height: 12px; }
+.tt-verdict .txt { flex: 1; min-width: 0; }
+.tt-verdict b { display: block; font-size: 22px; font-weight: 400; line-height: 1.25; }
+.tt-verdict small { display: block; font-size: 13.5px; color: var(--text-3); margin-top: 4px; line-height: 1.4; }
+.tt-alertes:empty { display: none; }
+.tt-alertes { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.tt-alerte { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 20px; background: #FBF0D9; border: 1px solid #EFDDB0; }
+.tt-alerte .pt { width: 9px; height: 9px; background: var(--warning); }
+.tt-alerte b { display: block; font-size: 15px; font-weight: 500; }
+.tt-alerte small { display: block; font-size: 13px; color: #7A5208; }
+.tt-bloc { margin-top: 14px; padding: 18px 20px; }
+.tt-tete { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 6px; }
+.tt-tete .note { margin-left: auto; }
+/* une ligne par compte */
+.tt-cpt { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr) minmax(0, 230px) 190px; gap: 6px 18px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.tt-tete + div > .tt-cpt:first-child { border-top: 0; padding-top: 6px; }
+.tt-cpt-nom { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.tt-cpt-nom b { font-size: 15px; font-weight: 500; white-space: nowrap; }
+.tt-tag { font-size: 11px; border: 1px solid var(--line-2); color: var(--text-3); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.tt-tag.actif { background: var(--text); color: var(--bg); border-color: var(--text); }
+.tt-cpt-s { display: grid; grid-template-columns: minmax(0, 1fr) 46px; gap: 10px; align-items: center; }
+.tt-cpt-s .rail, .tt-ch .rail { height: 7px; background: var(--empty); border-radius: 4px; overflow: hidden; }
+.tt-cpt-s .rail i, .tt-ch .rail i { display: block; height: 100%; border-radius: 4px; }
+.tt-cpt-s b { font-size: 14px; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.tt-cpt-p { font-size: 12.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.tt-cpt-r { font-size: 13px; text-align: right; line-height: 1.3; }
+.tt-cpt-r small { display: block; font-size: 12px; color: var(--text-3); }
+.tt-cpt.plein .tt-cpt-r { color: var(--critical); font-weight: 500; }
+.tt-cpt-sig { grid-column: 1 / -1; }
+.tt-cpt-sig .signal { margin-top: 0; }
+.tt-tel { display: none; }
+/* grands chiffres en cases */
+.tt-chiffres { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; }
+.tt-ch { min-width: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-right: 1px solid var(--line); border-radius: 0; padding: 2px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: 44px; }
+.tt-ch:first-child { padding-left: 0; }
+.tt-ch:last-child { border-right: 0; }
+.tt-ch span { font-size: 12.5px; color: var(--text-3); }
+.tt-ch b { font-size: 22px; font-weight: 300; letter-spacing: -.01em; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tt-ch em { font-style: normal; font-size: 12px; color: var(--text-3); line-height: 1.3; }
+.tt-ch .rail { height: 5px; margin: 4px 0 2px; }
+@media (hover: hover) { .tt-ch:hover span { text-decoration: underline; text-underline-offset: 3px; } }
+/* Ta consommation */
+h2.tt-conso { margin: 34px 0 0; font-size: 19px; }
+.filtres { margin-top: 12px; }
+.kpis { margin-top: 0; }
+/* lignes repliables d'une phrase */
+.tt-replis { margin-top: 12px; padding: 4px 20px; }
+.tt-replis .panneau { margin: 0; border-top: 1px solid var(--line); opacity: 1 !important; }
+.tt-replis .panneau:first-child { border-top: 0; }
+.tt-replis .panneau > .titre { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; min-height: 54px; padding: 8px 34px 8px 0; margin: 0; position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tt-replis .panneau > .titre:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 8px; }
+.tt-replis .panneau > .titre h2 { font-size: 15px; font-weight: 500; min-height: 0; cursor: pointer; }
+.tt-replis .panneau > .titre h2::after { display: none; }
+.tt-replis .panneau > .titre::after { content: ""; position: absolute; right: 8px; top: 27px; width: 7px; height: 7px; border-right: 2px solid var(--text-3); border-bottom: 2px solid var(--text-3); transform: translateY(-50%) rotate(-45deg); transition: transform .2s; }
+.tt-replis .panneau:not(.replie) > .titre::after { transform: translateY(-50%) rotate(45deg); }
+.tt-replis .panneau > .titre > .resume-l, .tt-replis .panneau.replie > .titre > .resume-l { display: block !important; font-size: 13px; color: var(--text-3); line-height: 1.35; overflow-wrap: anywhere; }
+.tt-replis .panneau:not(.replie) > .titre { margin-bottom: 6px; }
+.tt-replis .panneau:not(.replie) { padding-bottom: 16px; }
+.tt-replis .panneau > .titre .controles-act { margin-top: 8px; }
+.tt-replis .bloc, .tt-replis details.carte { background: none !important; border: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; padding: 0 !important; border-radius: 0 !important; }
+.tt-replis #comptes { gap: 18px 28px; }
+@media (max-width: 899px) {
+  .tt-cpt { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+  .tt-cpt-s { grid-column: 1 / -1; order: 3; }
+  .tt-cpt-p { grid-column: 1 / -1; order: 4; font-size: 12px; }
+  .tt-cpt-r { order: 2; max-width: 46vw; } .tt-cpt-r small { display: none; }
+  .tt-cpt-sig { order: 5; }
+  .tt-tel { display: inline; }
+}
+@media (max-width: 760px) {
+  .tt-verdict { padding: 16px; } .tt-verdict b { font-size: 20px; }
+  .tt-bloc { padding: 16px; }
+  .tt-replis { padding: 2px 16px; }
+  .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  .kpis .kpi { border-left: 1px solid var(--line) !important; border-top: 0 !important; padding: 16px 4px; }
+  .kpis .kpi:first-child { border-left: 0 !important; }
+  .kpi .v { font-size: 21px !important; white-space: nowrap; }
+  .kpi .l { font-size: 11.5px; } .kpi .n { font-size: 10.5px; }
+  .tt-tete .note { margin-left: 0; }
+  #periodes { overflow: visible; justify-content: space-between; }
+  #periodes button { flex: 1 1 auto; min-width: 0; padding: 8px 4px; }
+}
+@media (max-width: 560px) {
+  .tt-ch { padding: 2px 7px; } .tt-ch b { font-size: 17px; } .tt-ch span { font-size: 11.5px; } .tt-ch em { font-size: 11px; }
+}
+@media (max-width: 374px) {
+  .tt-ch { padding: 2px 5px; } .tt-ch b { font-size: 15px; } .kpi .v { font-size: 18px !important; }
+}
+</style>
+<style>
+/* thème sombre (mêmes couleurs que le Cockpit) : <html class="sombre">, posé d'après localStorage « ck-theme »
+   (partagé avec le Cockpit, même adresse) ou, à défaut, le réglage de l'appareil */
+html.sombre{color-scheme:dark;--bg:#111113;--card:rgba(30,30,34,.9);--card-2:#19191C;--line:#2C2C31;--line-2:#3A3A40;
+--text:#EDEDEB;--text-2:#C9C6C2;--text-3:#A3A09C;--empty:#2C2C31;--accent:#EDEDEB;--good:#BCE36A;--warning:#F2C45A;--serious:#FF9F70;--critical:#FF8F80;--remplir:#D7F25C}
+html.sombre .kpis,html.sombre .etat-bloc,html.sombre .bloc,html.sombre details.carte,html.sombre .feuille{background:linear-gradient(135deg,rgba(40,40,45,.9),rgba(27,27,31,.72));border-color:rgba(255,255,255,.07);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 12px 34px rgba(0,0,0,.45)}
+html.sombre .seg button.on{background:#EDEDEB;border-color:#EDEDEB;color:#141414}
+html.sombre .btn-act,html.sombre select{background:rgba(40,40,45,.9);border-color:rgba(255,255,255,.08);color:var(--text)}
+html.sombre .etat,html.sombre #bulle,html.sombre .aide code{background:#1E1E22;color:var(--text);border-color:var(--line)}
+html.sombre .voir-tout,html.sombre .plus{background:rgba(40,40,45,.7)}
+html.sombre .jauge .rail,html.sombre .jg .rail,html.sombre .ea .rail,html.sombre .liste .barre,html.sombre .tt-cpt-s .rail{background:#2C2C31}
+html.sombre .liste .barre i{background:var(--remplir)}
+html.sombre .filtres{background:rgba(17,17,19,.88)}
+html.sombre .marque-ic,html.sombre .logo{background:#2E2E34}
+html.sombre .tt-alerte{background:#3A2E12;border-color:#5A4718}html.sombre .tt-alerte small{color:#F2C45A}
+html.sombre .tt-tag.actif{background:#EDEDEB;color:#141414;border-color:#EDEDEB}
+@media (max-width:760px){html.sombre .filtres{background:rgba(17,17,19,.88)}html.sombre .seg button.on{background:#EDEDEB}}
+</style>
+<script>(function () {
+  var mq = matchMedia("(prefers-color-scheme: dark)");
+  function theme() {
+    var v = null; try { v = localStorage.getItem("ck-theme"); } catch (e) {}
+    var sombre = v ? v === "sombre" : mq.matches;
+    document.documentElement.classList.toggle("sombre", sombre);
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = sombre ? "#111113" : "#EEEEEC";
+  }
+  theme(); addEventListener("storage", theme); if (mq.addEventListener) mq.addEventListener("change", theme);
+})();</script>
+<script>if (window.self !== window.top) document.documentElement.classList.add("integre");</script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="marque">
+      <span class="marque-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 1.5c.5 5.6 4.9 10 10.5 10.5-5.6.5-10 4.9-10.5 10.5C11.5 16.9 7.1 12.5 1.5 12 7.1 11.5 11.5 7.1 12 1.5z"/></svg></span>
+      <div><h1 id="nom">TokenTracker <span id="nom-prenom"></span></h1><div id="maj" class="maj"></div></div>
+    </div>
+  </header>
+
+  <!-- d'abord le compte en cours et ce qui reste, puis les comptes ; « Ta consommation » dessous :
+       4 grands chiffres, la Dictée (si elle répond), le reste en lignes repliables d'une phrase -->
+  <section class="etat-bloc tt-verdict" id="verdict" aria-label="Compte en cours"></section>
+  <div class="tt-alertes" id="alertes"></div>
+  <section class="etat-bloc tt-bloc" aria-label="Comptes Claude">
+    <div class="tt-tete"><h2>Comptes Claude</h2><span class="note">dans l’ordre de la rotation · barres = ce qui reste</span></div>
+    <div id="comptes-l"></div>
+  </section>
+
+  <h2 class="tt-conso">Ta consommation</h2>
+  <div class="filtres" id="barre">
+    <div class="seg defile" id="periodes"></div>
+    <div class="ligne-filtre">
+      <select id="filtre" aria-label="Filtrer par compte"><option value="">Tout</option></select>
+      <button class="btn-act" id="actualiser" title="Relire toutes les données maintenant" aria-label="Actualiser"><span class="tourne">↻</span><span id="actualiser-t" class="txt-act">Actualiser</span></button>
+    </div>
+    <span class="fraicheur" id="fraicheur"></span>
+  </div>
+
+  <div class="kpis" id="kpis4">
+    <div class="kpi"><div class="v tab-num" id="k-jetons">—</div><div class="l">Jetons</div><div class="n" id="k-jetons-n"></div></div>
+    <div class="kpi"><div class="v tab-num" id="k-paye">—</div><div class="l">Coût estimé</div><div class="n" id="k-paye-n"></div></div>
+    <div class="kpi"><div class="v tab-num" id="k-jours">—</div><div class="l">Jours actifs</div><div class="n" id="k-jours-n"></div></div>
+    <div class="kpi"><div class="v tab-num" id="k-conv">—</div><div class="l">Conversations</div><div class="n" id="k-conv-n"></div></div>
+  </div>
+  <div class="etat-bloc" id="dictee" style="margin-top:10px" hidden></div>
+
+  <div class="etat-bloc tt-replis" id="replis">
+    <section class="panneau" data-id="activite">
+      <div class="titre">
+        <h2>Activité des jetons</h2><span class="resume-l">carte des jours · quotidien, hebdo, cumulatif</span>
+        <div class="controles-act"><div class="seg defile" id="vues"></div></div>
+      </div>
+      <div id="legende-act" class="legende-heat" style="justify-content:flex-start;margin:-4px 0 10px"></div>
+      <div id="activite"></div>
+    </section>
+    <section class="panneau" data-id="cout">
+      <div class="titre"><h2>Coût par modèle</h2><span class="resume-l" id="r-cout"></span></div>
+      <div class="liste" id="l-cout"></div>
+    </section>
+    <section class="panneau" data-id="modeles">
+      <div class="titre"><h2>Modèles les plus utilisés</h2><span class="resume-l" id="r-modeles"></span></div>
+      <div class="liste" id="l-usage"></div>
+    </section>
+    <section class="panneau" data-id="usages">
+      <div class="titre"><h2>Où partent les jetons</h2><span class="resume-l" id="r-usages"></span></div>
+      <div class="liste" id="l-usages"></div>
+    </section>
+    <section class="panneau" data-id="conversations">
+      <div class="titre"><h2>Conversations les plus gourmandes</h2><span class="resume-l" id="note-sessions"></span></div>
+      <div id="sessions"></div>
+    </section>
+    <section class="panneau" data-id="comptes">
+      <div class="titre"><h2>Détail des comptes</h2><span class="resume-l" id="r-comptes"></span></div>
+      <div class="grille2" id="comptes"></div>
+    </section>
+  </div>
+
+  <footer id="pied"></footer>
+</div>
+<div id="bulle" role="tooltip"></div>
+
+<script>
+"use strict";
+const PERIODES = [["24h", "24 h"], ["7j", "7 jours"], ["30j", "30 jours"], ["6m", "6 mois"], ["1a", "1 an"], ["tout", "Total"]];
+const VUES = [["jour", "Quotidien", "Jour"], ["semaine", "Hebdomadaire", "Semaine"], ["cumul", "Cumulatif", "Cumul"]];
+const ICONES = { Anthropic: ["#d97757", "✳"], Autre: ["#3a3a3d", "?"] };
+const ICONES_PLATEFORME = { "Claude Code": ["#d97757", "›_"] };
+const mobile = () => innerWidth < 760;
+const etat = { ouverts: new Set(), periode: lire("periode", "tout"), vue: lire("vue", "jour") === "part" ? "jour" : lire("vue", "jour"), fourn: "Claude", filtre: "", nbSessions: 15 };
+const FAMS = [["Claude", "#d95926"], ["Autres", "#8a8a86"]];
+const RAMPES = { Claude: ["#5e260f", "#8f3a17", "#d95926", "#ec8a5e", "#f6bb9c"] };
+const COULEUR_FAM = Object.fromEntries(FAMS);
+let D = null;
+
+function lire(k, d) { try { return localStorage.getItem("tj-" + k) || d; } catch (e) { return d; } }
+function ecrire(k, v) { try { localStorage.setItem("tj-" + k, v); } catch (e) {} }
+
+// ---------- formats ----------
+const nf1 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+const nf0 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+function jetons(n) {
+  if (n >= 1e9) return nf1.format(n / 1e9) + " Md";
+  if (n >= 1e6) return nf1.format(n / 1e6) + " M";
+  if (n >= 1e3) return nf1.format(n / 1e3) + " k";
+  return nf0.format(n);
+}
+function usd(v) {
+  if (v === null || v === undefined || isNaN(v)) return "—";
+  const d = Math.abs(v) >= 100 ? 0 : 2;
+  return new Intl.NumberFormat("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }).format(v) + " $";
+}
+function pct(v) { return nf0.format(v) + " %"; }
+function jour(d) { return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }); }
+function cleJour(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function cleHeure(d) { return cleJour(d) + "T" + String(d.getHours()).padStart(2, "0"); }
+function dateDe(cle) { const [a, m, j] = cle.slice(0, 10).split("-").map(Number); return new Date(a, m - 1, j); }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function quand(iso) {
+  if (!iso) return "";
+  const d = new Date(iso), m = Math.round((d - new Date()) / 60000);
+  const date = d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  let delai;
+  if (m <= 0) delai = "maintenant";
+  else if (m < 60) delai = "dans " + m + " min";
+  else if (m < 48 * 60) delai = "dans " + Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0");
+  else delai = "dans " + Math.round(m / 1440) + " jours";
+  return `${delai} · <b style="color:var(--text-2);font-weight:500">${date}</b>`;
+}
+
+// ---------- données ----------
+function debutPeriode() {
+  const n = new Date();
+  switch (etat.periode) {
+    case "24h": return new Date(n - 24 * 3600e3);
+    case "7j": return new Date(n.getFullYear(), n.getMonth(), n.getDate() - 6);
+    case "30j": return new Date(n.getFullYear(), n.getMonth(), n.getDate() - 29);
+    case "6m": return new Date(n.getFullYear(), n.getMonth() - 6, n.getDate());
+    case "1a": return new Date(n.getFullYear() - 1, n.getMonth(), n.getDate());
+    default: return null;
+  }
+}
+// Filtre du menu : "" (tout), "c:<compte>" (compte Claude)
+function garde(l) {
+  const f = etat.filtre; if (!f) return true;
+  return f.startsWith("c:") ? l[10] === f.slice(2) : l[1] === f.slice(2);
+}
+function gardeSession(s) {
+  const f = etat.filtre; if (!f) return true;
+  return f.startsWith("c:") ? s.compte === f.slice(2) : s.plateforme === f.slice(2);
+}
+function lignesFiltrees(avecPeriode = true) {
+  const deb = avecPeriode ? debutPeriode() : null;
+  const cle = deb ? cleHeure(deb) : "";
+  return D.lignes.filter(l => garde(l) && (!cle || l[0] >= cle));
+}
+const total = l => l[4] + l[5] + l[6] + l[7];
+function grouper(lignes, fn) {
+  const m = new Map();
+  for (const l of lignes) {
+    const k = fn(l);
+    const r = m.get(k) || { cle: k, jetons: 0, entree: 0, sortie: 0, cout: 0, appels: 0, lu: 0 };
+    r.jetons += total(l); r.entree += l[4] + l[6] + l[7]; r.sortie += l[5]; r.cout += l[9]; r.appels += l[8]; r.lu += l[6];
+    m.set(k, r);
+  }
+  return [...m.values()];
+}
+function familleModele(nom) {
+  // « Claude Opus 5.5 » et « Claude Opus 5 » regroupés dans « Coût par modèle »
+  const m = nom.match(/^(Claude \w+)/);
+  return m ? m[1] : nom.replace(/ V4.*/, "").replace(/ Vision$/, "");
+}
+function plateformeRacine(p) { return p.split(" · ")[0]; }
+
+// ---------- rendu ----------
+function seg(id, items, cle, apres) {
+  const el = document.getElementById(id);
+  el.innerHTML = items.map(([k, t, c]) => `<button data-k="${k}" class="${etat[cle] === k ? "on" : ""}">${c ? `<span class="long">${t}</span><span class="court">${c}</span>` : t}</button>`).join("");
+  el.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    etat[cle] = b.dataset.k; ecrire(cle, b.dataset.k); seg(id, items, cle, apres); apres();
+  };
+}
+function icone(couleur, lettre) { return `<span class="ico" style="background:${couleur}">${lettre}</span>`; }
+function iconeModele(nom) { const f = (D.modeles[nom] || {}).fournisseur || "Autre"; const [c, l] = ICONES[f] || ICONES.Autre; return icone(c, l); }
+function iconePlateforme(p) { const [c, l] = ICONES_PLATEFORME[plateformeRacine(p)] || ["#3a3a3d", "•"]; return icone(c, l); }
+
+function rendre() {
+  const L = lignesFiltrees();
+  const toutes = lignesFiltrees(false);
+  const sJ = L.reduce((a, l) => a + total(l), 0);
+  const comptesVus = new Set(L.map(l => l[10]));
+  rendreChiffres(L, sJ);
+  rendreHaut();
+
+  rendreActivite(toutes, L);
+  // listes modèles (coût estimé = prix de l'API pour les mêmes jetons)
+  const parCout = grouper(L, l => familleModele(l[2])).filter(r => r.cout > 0.005);
+  parCout.sort((a, b) => b.cout - a.cout);
+  const maxC = Math.max(...parCout.map(r => r.cout), 0.01);
+  const tete = (id, r, val) => { document.getElementById(id).textContent = r ? `${r.cle} en tête · ${val(r)}` : "rien sur cette période"; };
+  tete("r-cout", parCout[0], r => usd(r.cout));
+  liste("l-cout", parCout.slice(0, 8), r => [icone(...ICONES.Anthropic), esc(r.cle), `<b>${usd(r.cout)}</b>`, r.cout / maxC]);
+  const parModele = grouper(L, l => l[2]).sort((a, b) => b.jetons - a.jetons);
+  const maxJ = parModele[0]?.jetons || 1;
+  tete("r-modeles", parModele[0], r => jetons(r.jetons));
+  liste("l-usage", parModele.slice(0, 8), r => [iconeModele(r.cle), esc(r.cle), `<span class="long">${jetons(r.entree)} entrée · ${jetons(r.sortie)} sortie</span><span class="court"><b>${jetons(r.jetons)}</b></span>`, r.jetons / maxJ]);
+  const parUsage = grouper(L, l => l[3]).sort((a, b) => b.jetons - a.jetons);
+  const maxU = parUsage[0]?.jetons || 1;
+  tete("r-usages", parUsage[0], r => jetons(r.jetons));
+  liste("l-usages", parUsage, r => [icone("#2a2a2d", "↳"), esc(r.cle), avecCout(r), r.jetons / maxU]);
+
+  rendreComptes(comptesVus);
+  rendreSessions();
+}
+
+function avecCout(r) { return `<b>${jetons(r.jetons)}</b>` + (r.cout >= 0.01 ? ` · ${usd(r.cout)}` : ""); }
+function coutBulle(c) { return c >= 0.01 ? `<br><span class="s">${usd(c)} (modèles payants)</span>` : ""; }
+// ---------- grands chiffres (période et filtre choisis) ----------
+function rendreChiffres(L, sJ) {
+  const perLib = { "24h": "24 dernières heures", "7j": "7 derniers jours", "30j": "30 derniers jours", "6m": "6 derniers mois", "1a": "12 derniers mois", tout: "depuis le début" }[etat.periode];
+  document.getElementById("k-jetons").textContent = jetons(sJ);
+  document.getElementById("k-jetons-n").textContent = perLib;
+  const jours = [...new Set(L.filter(l => total(l) > 0).map(l => l[0].slice(0, 10)))].sort();
+  let serie = 0, cur = 0, prec = null;
+  for (const j of jours) { const d = dateDe(j); cur = prec && (d - prec) / 864e5 === 1 ? cur + 1 : 1; serie = Math.max(serie, cur); prec = d; }
+  document.getElementById("k-jours").textContent = nf0.format(jours.length);
+  document.getElementById("k-jours-n").textContent = `série record : ${serie} j`;
+  // coût estimé (prix de l'API) et nombre de conversations de la sélection
+  const fNom = etat.filtre.slice(2);
+  document.getElementById("k-paye").textContent = usd(L.reduce((a, l) => a + l[9], 0));
+  document.getElementById("k-paye-n").textContent = "prix de l'API, pas une dépense";
+  const deb = debutPeriode(), t0 = deb ? deb.getTime() / 1000 : 0;
+  const nConv = (D.conv || []).filter(([fin, compte]) => fin >= t0 && (!fNom || compte === fNom)).length;
+  document.getElementById("k-conv").textContent = nf0.format(nConv);
+  document.getElementById("k-conv-n").textContent = fNom ? nomCompte(fNom) : "tous les comptes";
+}
+// ---------- bloc « état en un coup d'œil » ----------
+const nomCompte = n => n;
+// comptes affichés dans l'ordre de la rotation (comptes.json du module claude/), jamais triés par quota
+const rangCompte = n => { const o = (D.priorite && D.priorite.ordre) || [], i = o.indexOf(n); return i < 0 ? 99 : i; };
+function remiseCourte(iso) {
+  if (!iso) return "";
+  const d = new Date(iso), auj = new Date();
+  const h = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === auj.toDateString()) return h;
+  const demain = new Date(auj); demain.setDate(auj.getDate() + 1);
+  if (d.toDateString() === demain.toDateString()) return "demain " + h;
+  return d.toLocaleDateString("fr-FR", { weekday: "short" }) + " " + d.getDate() + " · " + h;
+}
+// le haut de la page : une phrase sur le compte en cours, une ligne par compte
+// dans l’ordre de la rotation (barres = ce qui RESTE), alertes seulement si utiles.
+const seuilRotation = () => (D.priorite && D.priorite.seuil) || 92;  // la rotation passe au compte suivant à ce %
+const nomCourt = n => n;
+const JOURS_C = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+function quandCourt(iso) {  // « à 00:09 », « demain à 00:09 », « dim. 15 à 21:59 »
+  if (!iso) return "";
+  const d = new Date(iso), auj = new Date(), demain = new Date(auj); demain.setDate(auj.getDate() + 1);
+  const h = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === auj.toDateString()) return "à " + h;
+  if (d.toDateString() === demain.toDateString()) return "demain à " + h;
+  return `${JOURS_C[d.getDay()]} ${d.getDate()} à ${h}`;
+}
+function infoCompte(c) {
+  const fen = c.fenetres || [], par = k => fen.find(f => f.cle === k);
+  const s = par("session") || fen.find(f => !f.dollars && /^Session/.test(f.nom)) || null;
+  const w = par("weekly_all") || fen.find(f => !f.dollars && !f.modele && /^Semaine/.test(f.nom)) || null;
+  const fa = par("weekly_scoped") || fen.find(f => f.modele) || null;
+  const ok = c.etat === "ok", connu = !!(s || w);
+  const rs = 100 - (s?.pct || 0), rw = 100 - (w?.pct || 0);
+  // ce qui reste de la session (comme la pastille de l'Accueil) ; 0 si la semaine est pleine
+  const reste = ok && connu ? (rw <= 0 ? 0 : Math.max(0, Math.round(rs))) : 0;
+  const limite = rw <= 0 ? w : s;  // la fenêtre qui bloque
+  return { c, nom: nomCourt(c.nom), s, w, fa, ok, connu, reste, limite, rang: rangCompte(c.nom),
+    bloque: !ok || (connu && reste <= 0), pret: ok && (s?.pct || 0) < seuilRotation() && (w?.pct || 0) < seuilRotation() };
+}
+const couleurReste = r => r <= 10 ? "var(--critical)" : r <= 25 ? "var(--serious)" : "var(--remplir, var(--accent))";
+function rendreHaut() {
+  const P = D.priorite || {}, ordre = P.ordre || [];
+  const infos = (D.comptes_claude || []).map(infoCompte).sort((a, b) => a.rang - b.rang);  // ordre de la rotation, jamais réordonné
+  const act = P.tous_epuises ? null : infos.find(x => x.c.nom === P.actif);
+  // --- la phrase ---
+  const v = document.getElementById("verdict");
+  if (!D.genere || !infos.length) {  // pas encore de collecte (installation neuve) : rien n'est « plein », on attend
+    v.innerHTML = `<span class="pt" style="background:var(--warning)"></span><span class="txt"><b>${D.genere ? "Aucun compte Claude lu" : "Première collecte en cours"}</b><small>${D.genere ? "connecte un compte Claude (claude, puis /login) ou vérifie comptes.json" : "les comptes et les quotas s'affichent dans quelques minutes"}</small></span>`;
+  } else if (!act) {
+    const r = infos.map(x => x.limite?.reset).filter(Boolean).sort()[0];
+    v.innerHTML = `<span class="pt" style="background:var(--critical)"></span><span class="txt"><b>Tous les comptes Claude sont pleins</b><small>${r ? "le premier repart " + quandCourt(r) : "en attente de la prochaine remise à zéro"}</small></span>`;
+  } else {
+    const autres = infos.filter(x => x !== act && x.pret);
+    const i0 = ordre.indexOf(act.c.nom);
+    const suivant = [...ordre.slice(i0 + 1), ...ordre.slice(0, Math.max(0, i0))].map(n => infos.find(x => x.c.nom === n)).find(x => x && x.pret);
+    const recharge = act.limite && act.limite.pct > 0 && act.limite.reset ? `se recharge ${quandCourt(act.limite.reset)}` : "session pas encore entamée";
+    const ton = act.bloque ? "var(--critical)" : act.reste <= 25 ? "var(--warning)" : "var(--good)";
+    v.innerHTML = `<span class="pt" style="background:${ton}"></span><span class="txt"><b>${esc(act.nom)} en cours · ${act.reste} % restant</b>
+      <small>${recharge}${infos.length < 2 ? "" : " · " + (autres.length ? `${autres.length} autre${autres.length > 1 ? "s" : ""} compte${autres.length > 1 ? "s" : ""} prêt${autres.length > 1 ? "s" : ""}${suivant ? ` (ensuite ${esc(suivant.nom)})` : ""}` : "aucun autre compte prêt")}</small></span>`;
+  }
+  // --- une ligne par compte ---
+  document.getElementById("comptes-l").innerHTML = infos.map(x => {
+    const enCours = act && x === act;
+    const tag = enCours ? `<span class="tt-tag actif">en cours</span>` : x.rang < 99 ? `<span class="tt-tag">n°${x.rang + 1}</span>` : "";
+    const pt = x.bloque ? "var(--critical)" : x.pret ? "var(--good)" : "var(--warning)";
+    const droite = !x.ok ? esc(x.c.etat) : !x.connu ? "quota indisponible"
+      : x.bloque ? "repart " + quandCourt(x.limite?.reset) : x.s && x.s.pct > 0 && x.s.reset ? "se recharge " + quandCourt(x.s.reset) : "session libre";
+    const sem = x.w?.reset ? "semaine : " + quandCourt(x.w.reset).replace(/^à /, "aujourd'hui à ") : "";
+    const petit = [x.w ? `Semaine ${Math.round(100 - x.w.pct)} %` : "", x.fa ? `${esc(x.fa.modele || "Fable")} ${Math.round(100 - x.fa.pct)} %` : ""].filter(Boolean).join(" · ");
+    return `<div class="tt-cpt${x.bloque ? " plein" : ""}">
+      <div class="tt-cpt-nom"><span class="pt" style="background:${pt}"></span><b>${esc(x.nom)}</b>${tag}</div>
+      <div class="tt-cpt-s"><div class="rail" role="img" aria-label="${x.reste} % restant"><i style="width:${x.reste}%;background:${couleurReste(x.reste)}"></i></div><b>${x.connu ? x.reste + " %" : "—"}</b></div>
+      <div class="tt-cpt-p">${petit ? petit + " restants" : ""}${sem ? `<span class="tt-tel">${petit ? " · " : ""}${sem}</span>` : ""}</div>
+      <div class="tt-cpt-r">${droite}${sem ? `<small>${sem}</small>` : ""}</div>
+      ${x.ok ? "" : `<div class="tt-cpt-sig">${aideCompte(x.c)}</div>`}
+    </div>`;
+  }).join("") || `<div class="vide">Aucun compte Claude lu.</div>`;
+  // --- alertes, seulement si utiles ---
+  const al = [];
+  const age = D.genere ? (Date.now() - new Date(D.genere)) / 60000 : 0;
+  if (age > 30) al.push(["ambre", "Données en retard", `dernière lecture il y a ${age > 120 ? Math.round(age / 60) + " h" : Math.round(age) + " min"}`]);
+  document.getElementById("alertes").innerHTML = al.map(([t, b, s]) => `<div class="tt-alerte ${t}"><span class="pt"></span><span class="txt"><b>${b}</b><small>${s}</small></span></div>`).join("");
+}
+
+function iconeFamille(fam, L) {
+  const l = L.find(x => familleModele(x[2]) === fam);
+  return l ? iconeModele(l[2]) : icone("#3a3a3d", "?");
+}
+
+function liste(id, rows, fn, clic) {
+  const el = document.getElementById(id);
+  if (!rows.length) { el.innerHTML = `<div class="vide">Rien sur cette période.</div>`; return; }
+  const tout = rows.length;
+  if (mobile() && tout > 5 && !etat.ouverts.has(id)) rows = rows.slice(0, 5);
+  el.innerHTML = rows.map(r => {
+    const [ico, nom, val, part] = fn(r);
+    const k = clic ? ` data-k="${esc(clic(r))}"` : "";
+    return `<div class="row${clic ? " clic" : ""}"${k}>${ico}<span class="nom">${nom}</span><span class="val tab-num">${val}</span>
+      <span></span><div class="barre"><i style="width:${Math.max(1, Math.min(100, part * 100))}%"></i></div></div>`;
+  }).join("") + (rows.length < tout ? `<button class="voir-tout" data-voir="${id}">Voir tout (${tout})</button>` : "");
+  const vt = el.querySelector(".voir-tout");
+  if (vt) vt.onclick = e => { e.stopPropagation(); etat.ouverts.add(id); rendre(); };
+  if (clic) el.onclick = e => {
+    const r = e.target.closest(".row"); if (!r) return;
+    etat.filtre = etat.filtre === "p:" + r.dataset.k ? "" : "p:" + r.dataset.k;
+    document.getElementById("filtre").value = etat.filtre;
+    rendre();
+  };
+}
+
+// ---------- activité ----------
+const bulle = document.getElementById("bulle");
+function montrer(e, html) {
+  bulle.innerHTML = html; bulle.style.display = "block";
+  const w = bulle.offsetWidth, h = bulle.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = e.clientY - h - 14;
+  bulle.style.left = x + "px"; bulle.style.top = y + "px";
+}
+function cacher() { bulle.style.display = "none"; }
+
+function famille(l) {
+  const f = (D.modeles[l[2]] || {}).fournisseur;
+  return f === "Anthropic" ? "Claude" : "Autres";
+}
+const vide = () => ({ j: 0, c: 0, f: {} });
+function ajouter(r, l) { const t = total(l), f = famille(l); r.j += t; r.c += l[9]; r.f[f] = (r.f[f] || 0) + t; return r; }
+function parJour(lignes) {
+  const m = new Map();
+  for (const l of lignes) { const k = l[0].slice(0, 10); m.set(k, ajouter(m.get(k) || vide(), l)); }
+  return m;
+}
+// détail par famille pour les infobulles (mode « Tous »)
+function detailFam(v) {
+  if (etat.fourn !== "tous" || !v || !v.f) return "";
+  return FAMS.filter(([n]) => v.f[n] > 0).map(([n, c]) => `<br><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${c};margin-right:5px"></i>${n} ${jetons(v.f[n])}`).join("");
+}
+
+function rendreActivite(toutes, L) {
+  const el = document.getElementById("activite");
+  const garde = l => etat.fourn === "tous" || famille(l) === etat.fourn;
+  toutes = toutes.filter(garde); L = L.filter(garde);
+  const leg = document.getElementById("legende-act");
+  const fams = etat.fourn === "tous" ? FAMS.filter(([n]) => toutes.some(l => famille(l) === n)) : FAMS.filter(([n]) => n === etat.fourn);
+  leg.innerHTML = etat.vue === "jour" ? "" : fams.map(([n, c]) => `<span style="margin-right:12px"><i style="background:${c};margin-right:5px"></i>${n}</span>`).join("");
+  if (etat.vue === "jour") return heatmap(el, parJour(toutes));
+  if (etat.vue === "semaine") return barres(el, toutes);
+  return cumul(el, L.length ? L : toutes);
+}
+
+// pas de date de début de suivi dans le kit (l'archive garde tout ce qui a été vu depuis l'installation)
+const DEBUT_SUIVI = "";
+function heatmap(el, m) {
+  const cell = 13, gap = 3, pas = cell + gap;
+  const auj = new Date(); auj.setHours(0, 0, 0, 0);
+  const lundi = d => { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+  const nbSem = Math.max(16, Math.min(53, Math.floor(((el.clientWidth || 968) + gap) / pas)));
+  const fin = lundi(auj), debut = new Date(fin); debut.setDate(debut.getDate() - (nbSem - 1) * 7);
+  const vals = [...m.values()].map(v => v.j).filter(v => v > 0).sort((a, b) => a - b);
+  const q = p => vals.length ? vals[Math.min(vals.length - 1, Math.floor(p * vals.length))] : 0;
+  const seuils = [q(0.2), q(0.4), q(0.6), q(0.8)];
+  const niveau = v => v <= 0 ? 0 : 1 + seuils.filter(s => v > s).length;
+  const teinte = v => { const nv = niveau(v ? v.j : 0); return nv ? RAMPES.Claude[nv - 1] : "var(--empty)"; };
+  const W = nbSem * pas - gap, H = 7 * pas + 22;
+  let svg = `<svg style="width:100%;height:auto" viewBox="0 0 ${W} ${H}" role="img" aria-label="Calendrier d'activité">
+    <defs><pattern id="non-suivi" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="var(--empty)" opacity=".45"/><line x1="0" y1="0" x2="0" y2="4" stroke="var(--text-3)" stroke-width="1" opacity=".35"/></pattern></defs>`;
+  let moisPrec = -1;
+  for (let s = 0; s < nbSem; s++) {
+    const d0 = new Date(debut); d0.setDate(d0.getDate() + s * 7);
+    if (d0.getMonth() !== moisPrec && d0.getDate() <= 7) {
+      moisPrec = d0.getMonth();
+      svg += `<text class="axe" x="${s * pas}" y="${7 * pas + 16}">${d0.toLocaleDateString("fr-FR", { month: "short" })}</text>`;
+    }
+    for (let j = 0; j < 7; j++) {
+      const d = new Date(d0); d.setDate(d.getDate() + j);
+      if (d > auj) continue;
+      const k = cleJour(d), v = m.get(k);
+      const nonSuivi = !v && k < DEBUT_SUIVI;
+      svg += `<rect class="c" data-k="${k}" x="${s * pas}" y="${j * pas}" width="${cell}" height="${cell}" rx="3" fill="${nonSuivi ? "url(#non-suivi)" : teinte(v)}"/>`;
+    }
+  }
+  svg += `</svg>`;
+  const rampe = r => ["var(--empty)", ...r].map(c => `<i style="background:${c}"></i>`).join("");
+    el.innerHTML = `<div class="heat">${svg}</div><div class="legende-heat">moins ${rampe(RAMPES.Claude)} plus</div>`;
+  const s = el.querySelector("svg");
+  s.onmousemove = e => {
+    const r = e.target.closest("rect.c"); if (!r) return cacher();
+    const v = m.get(r.dataset.k);
+    montrer(e, `<b>${jour(dateDe(r.dataset.k))}</b><br>${v ? `${jetons(v.j)} jetons${detailFam(v)}${coutBulle(v.c)}` : `<span class="s">aucune activité</span>`}`);
+  };
+  s.onmouseleave = cacher; s.onclick = s.onmousemove;  // toucher = infobulle
+  const box = el.querySelector(".heat"); box.scrollLeft = box.scrollWidth;
+}
+
+function semaineDe(cle) { const d = dateDe(cle); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return cleJour(d); }
+
+function barres(el, lignes) {
+  const deb = debutPeriode();
+  let debut = deb ? new Date(deb) : null;
+  const n = new Date();
+  if (!debut || (n - debut) < 84 * 864e5) debut = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 7 * 11);
+  const m = new Map();
+  for (const l of lignes) {
+    const k = semaineDe(l[0]);
+    m.set(k, ajouter(m.get(k) || vide(), l));
+  }
+  const semaines = [];
+  const d = dateDe(semaineDe(cleJour(debut)));
+  if (etat.periode === "tout" && m.size) { const premiere = dateDe([...m.keys()].sort()[0]); if (premiere < d) d.setTime(premiere); }
+  for (; d <= n; d.setDate(d.getDate() + 7)) semaines.push(cleJour(d));
+  const data = semaines.map(k => ({ k, ...(m.get(k) || vide()) }));
+  graphe(el, data, "barre");
+}
+
+function cumul(el, lignes) {
+  if (etat.periode === "24h") {
+    const mh = new Map();
+    for (const l of lignes) mh.set(l[0], ajouter(mh.get(l[0]) || vide(), l));
+    const data = []; let a = 0, c = 0; const f = {};
+    const d = new Date(Date.now() - 23 * 3600e3); d.setMinutes(0, 0, 0);
+    for (; d <= new Date(); d.setHours(d.getHours() + 1)) {
+      const v = mh.get(cleHeure(d)); if (v) { a += v.j; c += v.c; for (const n in v.f) f[n] = (f[n] || 0) + v.f[n]; }
+      const h = d.getHours() + " h";
+      data.push({ k: cleJour(d), j: a, c, f: { ...f }, lab: h, titre: "Jusqu'à " + (d.getHours() + 1) + " h" });
+    }
+    return graphe(el, data, "aire");
+  }
+  const m = parJour(lignes);
+  const cles = [...m.keys()].sort();
+  if (!cles.length) { el.innerHTML = `<div class="vide">Rien sur cette période.</div>`; return; }
+  const deb = debutPeriode();
+  const d = deb ? new Date(deb.getFullYear(), deb.getMonth(), deb.getDate()) : dateDe(cles[0]);
+  const fin = new Date(); let a = 0, c = 0; const data = [], f = {};
+  for (; d <= fin; d.setDate(d.getDate() + 1)) {
+    const v = m.get(cleJour(d)); if (v) { a += v.j; c += v.c; for (const n in v.f) f[n] = (f[n] || 0) + v.f[n]; }
+    data.push({ k: cleJour(d), j: a, c, f: { ...f } });
+  }
+  graphe(el, data, "aire");
+}
+
+function graphe(el, data, forme) {
+  const W = Math.max(300, el.clientWidth || 968), H = W < 500 ? 190 : 220, g = W < 500 ? 40 : 46, b = 24, h = 8;
+  const max = Math.max(1, ...data.map(x => forme === "aire" && etat.fourn === "tous" ? Math.max(0, ...Object.values(x.f || {})) : x.j));
+  const pasY = echelle(max);
+  const y = v => H - b - (v / (pasY * 4)) * (H - b - h);
+  const n = data.length, lx = (W - g) / n;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${forme === "barre" ? "Jetons par semaine" : "Jetons cumulés"}">`;
+  for (let i = 0; i <= 4; i++) {
+    const v = pasY * i;
+    svg += `<line class="grille" x1="${g}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="axe" x="${g - 8}" y="${y(v) + 4}" text-anchor="end">${jetons(v)}</text>`;
+  }
+  const etiq = Math.ceil(n / Math.max(3, Math.floor(W / 100)));
+  data.forEach((x, i) => {
+    if (i % etiq === 0) svg += `<text class="axe" x="${g + lx * i + lx / 2}" y="${H - 6}" text-anchor="middle">${x.lab || dateDe(x.k).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</text>`;
+  });
+  const fams = etat.fourn === "tous" ? FAMS.filter(([nm]) => data.some(x => (x.f || {})[nm] > 0)) : [[etat.fourn, COULEUR_FAM[etat.fourn]]];
+  if (forme === "barre") {
+    const bw = Math.max(2, Math.min(28, lx - 2));
+    data.forEach((x, i) => {
+      if (!x.j) return;
+      const x0 = g + lx * i + (lx - bw) / 2;
+      // segments empilés du bas vers le haut, 2 px d'écart, arrondi seulement en haut
+      const segs = fams.map(([nm, col]) => [etat.fourn === "tous" ? (x.f[nm] || 0) : x.j, col]).filter(([v]) => v > 0);
+      let base = 0;
+      segs.forEach(([v, col], k) => {
+        const yb = y(base), yt = y(base + v), dernier = k === segs.length - 1;
+        const bas = base ? yb - 1 : yb, haut = Math.min(bas - 1, yt + (dernier ? 0 : 1));
+        const r = dernier ? Math.min(4, bw / 2, bas - haut) : 0;
+        svg += `<path fill="${col}" d="M${x0},${bas} V${haut + r} Q${x0},${haut} ${x0 + r},${haut} H${x0 + bw - r} Q${x0 + bw},${haut} ${x0 + bw},${haut + r} V${bas} Z"/>`;
+        base += v;
+      });
+    });
+  } else if (etat.fourn === "tous") {
+    fams.forEach(([nm, col]) => {
+      const pts = data.map((x, i) => `${g + lx * i + lx / 2},${y((x.f || {})[nm] || 0)}`);
+      svg += `<path d="M${pts.join(" L")}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`;
+    });
+  } else {
+    const col = COULEUR_FAM[etat.fourn];
+    const pts = data.map((x, i) => `${g + lx * i + lx / 2},${y(x.j)}`);
+    svg += `<path d="M${g + lx / 2},${H - b} L${pts.join(" L")} L${g + lx * (n - 1) + lx / 2},${H - b} Z" fill="${col}" opacity=".18"/>`;
+    svg += `<path d="M${pts.join(" L")}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`;
+  }
+  svg += `<line id="viseur" class="grille" y1="${h}" y2="${H - b}" x1="-10" x2="-10" stroke="var(--text-3)"/>`;
+  svg += `<rect x="${g}" y="0" width="${W - g}" height="${H - b}" fill="transparent" id="zone"/></svg>`;
+  el.innerHTML = `<div class="graphe">${svg}</div>`;
+  const s = el.querySelector("svg"), viseur = s.querySelector("#viseur");
+  s.querySelector("#zone").onmousemove = e => {
+    const r = s.getBoundingClientRect();
+    const xs = (e.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(n - 1, Math.floor((xs - g) / lx)));
+    const x = data[i], cx = g + lx * i + lx / 2;
+    viseur.setAttribute("x1", cx); viseur.setAttribute("x2", cx);
+    const titre = x.titre ? x.titre : forme === "barre" ? "Semaine du " + jour(dateDe(x.k)) : "Jusqu'au " + jour(dateDe(x.k));
+    montrer(e, `<b>${titre}</b><br>${jetons(x.j)} jetons${detailFam(x)}${coutBulle(x.c)}`);
+  };
+  s.querySelector("#zone").onclick = s.querySelector("#zone").onmousemove;  // toucher = infobulle
+  s.querySelector("#zone").onmouseleave = () => { cacher(); viseur.setAttribute("x1", -10); viseur.setAttribute("x2", -10); };
+}
+function echelle(max) {
+  const brut = max / 4, p = Math.pow(10, Math.floor(Math.log10(brut)));
+  return [1, 2, 2.5, 5, 10].map(k => k * p).find(v => v >= brut);
+}
+
+// ---------- comptes Claude ----------
+// compte en erreur : la reconnexion se fait sur le serveur (jetons/ajouter_compte.sh), le Claude du Cockpit sait la faire
+function aideCompte(c) {
+  return `<div class="signal"><span>Pour le reconnecter, demande à Claude : « reconnecte le compte ${esc(c.nom)} ».</span></div>`;
+}
+function couleurJauge(p) { return p >= 90 ? "var(--critical)" : p >= 75 ? "var(--serious)" : p >= 50 ? "var(--warning)" : "var(--accent)"; }
+// sur téléphone, chaque carte est repliée en une ligne (l'aperçu du haut a déjà l'essentiel) ;
+// on touche la ligne pour voir le détail. Sur ordinateur, tout est ouvert.
+const cartesOuvertes = new Set();
+const estMobile = () => matchMedia("(max-width: 760px)").matches;
+function carte(cle, titre, etatTxt, ok, resume, corps) {
+  const ouvert = !estMobile() || cartesOuvertes.has(cle);
+  return `<details class="bloc carte" data-cle="${esc(cle)}"${ouvert ? " open" : ""}><summary><div class="titre" style="margin:0"><h3>${titre}</h3><span class="etat ${ok ? "ok" : "ko"}">${esc(etatTxt)}</span></div>
+    <div class="resume">${resume}</div></summary>${corps}</details>`;
+}
+function rendreComptes(vus) {
+  const el = document.getElementById("comptes");
+  const comptes = (D.comptes_claude || []).filter(c => !etat.filtre || etat.filtre === "c:" + c.nom)
+    .sort((a, b) => rangCompte(a.nom) - rangCompte(b.nom));
+  const html = comptes.map((c, i) => {
+    const ok = c.etat === "ok";
+    const fen = (c.fenetres || []).map(f => `<div class="jauge"><div class="haut"><span>${esc(f.nom)}${f.modele ? ` <span class="badge">${esc(f.modele)}</span>` : ""}</span>
+      <b class="tab-num">${f.dollars ? usd(f.dollars[0]) + " / " + usd(f.dollars[1]) : pct(f.pct)}${f.pct >= 75 ? " ▲" : ""}</b></div>
+      <div class="rail"><i style="width:${Math.min(100, f.pct)}%;background:${couleurJauge(f.pct)}"></i></div>
+      <div class="bas">${f.reset ? "remise à zéro " + quand(f.reset) : "aucune fenêtre en cours"}</div></div>`).join("")
+      + ((c.repartition || []).length ? `<div class="jauge"><div class="bas">Cette semaine : ${c.repartition.map(([n, p]) => esc(n) + " " + p + " %").join(" · ")}</div></div>` : "");
+    const resume = (c.fenetres || []).filter(f => !f.dollars).map(f => `${esc(f.modele || (f.nom.startsWith("Session") ? "Session" : "Semaine"))} <b style="color:${f.pct >= 75 ? couleurJauge(f.pct) : "var(--text)"}">${Math.floor(f.pct)} %</b>`).join(" · ") || "quota indisponible";
+    return carte(c.nom, esc(nomCompte(c.nom)), c.etat, ok, resume, `
+      <div class="meta">${esc(c.email || "")}${c.organisation ? " · " + esc(c.organisation) : ""}${c.abonnement ? " · " + esc(c.abonnement) : ""}${c.palier ? " · " + esc(c.palier.replace("default_claude_", "").replace("_", " ")) : ""}</div>
+      ${fen || `<div class="vide">Quota non disponible.</div>`}
+      ${ok ? "" : aideCompte(c)}
+      ${c.lu_a ? `<div class="bas note" style="margin-top:10px">lu à ${new Date(c.lu_a).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</div>` : ""}`);
+  }).join("");
+  el.innerHTML = html || `<div class="vide">Aucun compte Claude dans cette sélection.</div>`;
+  document.getElementById("r-comptes").textContent = `${comptes.length} compte${comptes.length > 1 ? "s" : ""} : e-mail, abonnement, fenêtres`;
+  el.querySelectorAll("details.carte").forEach(d => d.addEventListener("toggle", () => {
+    if (estMobile()) d.open ? cartesOuvertes.add(d.dataset.cle) : cartesOuvertes.delete(d.dataset.cle);
+  }));
+}
+// ---------- sessions ----------
+function celluleCompte(s) {
+  const c = s.compte;
+  if (!c) return s.modele.startsWith("Claude") ? `<span class="s" style="color:var(--text-3)" title="Claude Code ne notait pas encore le compte utilisé">non noté</span>` : `<span class="s" style="color:var(--text-3)">—</span>`;
+  return `<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:7px;height:7px;border-radius:50%;background:#d95926;display:inline-block"></i><span class="s" style="color:var(--text)">${esc(nomCompte(c))}</span></span>`;
+}
+function rendreSessions() {
+  const deb = debutPeriode();
+  const t0 = deb ? deb.getTime() / 1000 : 0;
+  const S = (D.sessions || []).filter(s => gardeSession(s) && s.fin >= t0).sort((a, b) => b.jetons - a.jetons);
+  document.getElementById("note-sessions").textContent = S.length ? `${nf0.format((D.conv || []).filter(([fin, compte]) => fin >= t0 && (!etat.filtre || compte === etat.filtre.slice(2))).length)} conversations sur la période` : "";
+  const el = document.getElementById("sessions");
+  if (!S.length) { el.innerHTML = `<div class="vide">Rien sur cette période.</div>`; return; }
+  const v = S.slice(0, etat.nbSessions);
+  if (mobile()) {
+    el.innerHTML = v.map(s => `<div class="carte-conv"><div class="t">${esc(s.titre)}</div>
+      <div class="droite"><b class="tab-num">${jetons(s.jetons)}</b>${s.cout >= 0.01 ? `<div class="s" style="color:var(--text-2)">${usd(s.cout)}</div>` : ""}</div>
+      <div class="meta">${celluleCompte(s)}<span>${esc(s.plateforme)}</span><span>${new Date(s.fin * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span></div></div>`).join("")
+      + (S.length > v.length ? `<button class="voir-tout" id="plus">Voir plus (${S.length - v.length})</button>` : "");
+    const bm = document.getElementById("plus");
+    if (bm) bm.onclick = () => { etat.nbSessions += 15; rendreSessions(); };
+    return;
+  }
+  el.innerHTML = `<div style="overflow-x:auto"><table><thead><tr><th>Conversation</th><th>Compte</th><th class="masque-mobile">Modèle</th><th class="num">Jetons</th><th class="num">Coût</th><th class="num masque-mobile">Date</th></tr></thead><tbody>
+    ${v.map(s => `<tr><td><div class="t">${esc(s.titre)}</div><div class="s">${esc(s.plateforme)} · ${nf0.format(s.appels)} appels</div></td>
+      <td>${celluleCompte(s)}</td>
+      <td class="masque-mobile"><span class="s" style="color:var(--text-2)">${esc(s.modele)}</span></td>
+      <td class="num"><b>${jetons(s.jetons)}</b></td><td class="num">${s.cout >= 0.01 ? `<b>${usd(s.cout)}</b>` : `<span class="s" style="color:var(--text-3)">—</span>`}</td>
+      <td class="num masque-mobile s" style="color:var(--text-3)">${new Date(s.fin * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</td></tr>`).join("")}
+    </tbody></table></div>${S.length > v.length ? `<button class="plus" id="plus">Afficher plus</button>` : ""}`;
+  const b = document.getElementById("plus");
+  if (b) b.onclick = () => { etat.nbSessions += 20; rendreSessions(); };
+}
+
+// ---------- chargement ----------
+function remplirFiltre() {
+  const sel = document.getElementById("filtre");
+  const claude = (D.comptes_claude || []).map(c => c.nom).sort((a, b) => rangCompte(a) - rangCompte(b));
+  const opt = (v, t) => `<option value="${esc(v)}" ${v === etat.filtre ? "selected" : ""}>${esc(t)}</option>`;
+  const groupe = (titre, items) => items.length ? `<optgroup label="${esc(titre)}">${items.join("")}</optgroup>` : "";
+  sel.innerHTML = opt("", "Tout") + groupe("Comptes Claude", claude.map(c => opt("c:" + c, nomCompte(c))));
+  sel.closest(".ligne-filtre").style.display = claude.length > 1 ? "" : "none";  // un seul compte : rien à filtrer
+  sel.onchange = () => { etat.filtre = sel.value; etat.nbSessions = 15; rendre(); };
+}
+function pied() {
+  const g = new Date(D.genere);
+  document.getElementById("pied").innerHTML = `Dernière mise à jour · ${g.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })} à ${g.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+    <br>Claude passe par l'abonnement : on suit ses jetons et son quota. Le coût affiché est une estimation au prix de l'API, pas une dépense.`;
+}
+/* carte « Dictée » : la dictée maison du kit (GET /stats, relayé par serveur.py sous dictee-stats) : temps gagné
+   par rapport à l'écrit, mots dictés, vitesse de parole, quotas gratuits du jour des moteurs, 7 derniers jours.
+   Si la dictée ne répond pas (pas installée, arrêtée), la carte reste cachée. */
+const DICTEE_STATS = "dictee-stats";
+async function rendreDictee() {
+  const z = document.getElementById("dictee"); if (!z) return;
+  let s;
+  try { s = await fetch(DICTEE_STATS, { cache: "no-store" }).then(r => { if (r.status !== 200) throw new Error(r.status); return r.json(); }); }
+  catch (e) { z.hidden = true; return; }
+  if (!s || !s.jour || !s.total) { z.hidden = true; return; }
+  const mn = x => Math.round(x / 60) + " min", fr = n => n.toLocaleString("fr-FR");
+  const pc = (a, b) => Math.min(100, Math.round(100 * a / b));
+  const coul = p => p >= 90 ? "var(--critical)" : p >= 70 ? "var(--warning)" : "var(--accent)";
+  const quand = new Date(s.remise * 1000), dans = Math.max(0, s.remise * 1000 - Date.now());
+  const rz = `remise à zéro dans ${Math.floor(dans / 3600000)} h ${String(Math.floor(dans % 3600000 / 60000)).padStart(2, "0")} · ${quand.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })} à ${quand.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+  const jg = (nom, q, note) => { const p = q.epuise ? 100 : pc(q.utilise, q.limite);
+    return `<div class="jg"><span>${nom}</span><span class="rail"><i style="width:${Math.max(p, q.utilise ? 3 : 0)}%;background:${coul(p)}"></i></span><b>${q.epuise ? "épuisé" : q.utilise + " / " + fr(q.limite)}</b><span class="rz">${note}</span></div>`; };
+  const fois = (nom, n, note) => `<div class="jg"><span>${nom}</span><span class="rz dz-note">${note}</span><b>${n} fois</b></div>`;
+  const J = s.jour, Q = s.quotas || {}, sem = s.semaine || [], maxj = Math.max(1, ...sem.map(x => x.n));
+  z.innerHTML = `
+    <div class="dz-tete"><span class="dz-pt"></span>Dictée <span class="badge">aujourd'hui</span></div>
+    <div class="dz-chiffres"><div><b>${mn(J.gagne)}</b><span>gagnées aujourd'hui</span></div><div><b>${fr(J.mots)}</b><span>mots dictés</span></div><div><b>${s.vitesse}</b><span>mots / min</span></div></div>
+    <div class="dz-comparo"><span>À l'écrit</span><span class="rail"><i style="width:${J.ecrit ? 100 : 0}%"></i></span><b>${mn(J.ecrit)}</b>
+      <span>En dictant</span><span class="rail"><i style="width:${J.ecrit ? pc(J.parole, J.ecrit) : 0}%"></i></span><b>${mn(J.parole)}</b></div>
+    <div class="dz-note2">Depuis le début : <b>${mn(s.total.gagne)} gagnées</b> · ${fr(s.total.mots)} mots · ${J.dictees} dictée${J.dictees > 1 ? "s" : ""} aujourd'hui</div>
+    <div class="dz-note2 petite">Écrire au téléphone ≈ ${s.frappe} mots/min ; toi, tu parles à ${s.vitesse}.</div>
+    <div class="dz-sec">Quotas gratuits du jour</div>
+    ${Q.gemini3 ? jg("Gemini 3 Flash", Q.gemini3, "le plus précis · " + rz) : ""}
+    ${Q.gemini_avis ? jg("Gemini 3.5 et 3.6", Q.gemini_avis, "2e avis du secours") : ""}
+    ${Q.groq && Q.groq.limite ? jg("Groq Whisper", Q.groq, "secours") : ""}
+    ${Q.haiku != null ? fois("Claude Haiku", Q.haiku, "nettoyage du secours · ton abonnement") : ""}
+    ${Q.local != null ? fois("Whisper serveur", Q.local, "dernier secours, moins précis") : ""}
+    <div class="dz-sec">7 derniers jours</div>
+    <div class="dz-semaine">${sem.map(x => `<div>${x.n || ""}<i style="height:${Math.round(40 * x.n / maxj)}px"></i>${x.jour}</div>`).join("")}</div>`;
+  z.hidden = false;
+}
+
+// data.json pas encore écrit (installation toute neuve : 503 « pas encore de collecte ») ou incomplet : une base vide
+// au lieu de « Cannot read properties of undefined (reading 'filter') » ; la page dit que la 1re collecte arrive
+const VIDE = () => ({ genere: null, lignes: [], conv: [], sessions: [], comptes_claude: [], modeles: {}, priorite: {}, profil: {} });
+async function charger() {
+  let brut = null, attente = false;
+  try {
+    const r = await fetch("data.json?t=" + Date.now(), { cache: "no-store" });
+    brut = await r.json().catch(() => null);
+    attente = !r.ok || !brut || brut.ok === false;
+  } catch (e) {
+    if (!D) D = VIDE();
+    document.getElementById("pied").textContent = "Impossible de lire data.json : le Token Tracker ne répond pas.";
+    return;
+  }
+  D = Object.assign(VIDE(), attente ? {} : brut);
+  for (const k of ["lignes", "conv", "sessions", "comptes_claude"]) if (!Array.isArray(D[k])) D[k] = [];
+  for (const k of ["modeles", "priorite", "profil"]) if (!D[k] || typeof D[k] !== "object") D[k] = {};
+  if (attente || !D.genere) {
+    D.genere = null;
+    remplirFiltre(); rendre(); rendreDictee();
+    document.getElementById("pied").textContent = "Pas encore de mesures : la première collecte arrive dans quelques minutes (ou touche « Actualiser »).";
+    document.getElementById("maj").textContent = "en attente de la 1re collecte";
+    document.getElementById("fraicheur").textContent = "pas encore de collecte";
+    return;
+  }
+  const prenom = D.profil && D.profil.nom;
+  document.getElementById("nom-prenom").textContent = prenom ? "de " + prenom : "";
+  remplirFiltre();
+  rendre();
+  pied();
+  fraicheur();
+  rendreDictee();
+}
+// à l'ouverture : lignes d'une phrase, toutes repliées ; toute la ligne s'ouvre au toucher (ou Entrée au clavier)
+function basculer(p, ouvrir) {
+  const t = p.querySelector(".titre");
+  p.classList.toggle("replie", ouvrir === undefined ? undefined : !ouvrir);
+  t.setAttribute("aria-expanded", String(!p.classList.contains("replie")));
+  if (!p.classList.contains("replie") && D) rendre();  // les graphiques prennent la largeur visible
+}
+document.querySelectorAll(".panneau").forEach(p => {
+  const t = p.querySelector(".titre");
+  p.classList.add("replie");
+  t.setAttribute("role", "button"); t.setAttribute("tabindex", "0"); t.setAttribute("aria-expanded", "false");
+  t.addEventListener("click", e => { if (!e.target.closest(".controles-act")) basculer(p); });
+  t.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target === t) { e.preventDefault(); basculer(p); } });
+});
+let largeur = innerWidth, minuteur;
+addEventListener("resize", () => {
+  if (innerWidth === largeur) return;
+  largeur = innerWidth; clearTimeout(minuteur);
+  minuteur = setTimeout(() => D && rendre(), 200);
+});
+addEventListener("scroll", cacher, { passive: true });
+document.addEventListener("touchstart", e => { if (!e.target.closest("svg")) cacher(); }, { passive: true });
+
+seg("periodes", PERIODES, "periode", () => { etat.nbSessions = 15; rendre(); });
+seg("vues", VUES, "vue", () => rendreActivite(lignesFiltrees(false), lignesFiltrees()));
+charger();
+setInterval(charger, 2 * 60 * 1000);
+
+// « mis à jour il y a … » + bouton Actualiser (relance la collecte sur le serveur)
+function fraicheur() {
+  if (!D || !D.genere) return;
+  const min = Math.max(0, Math.round((Date.now() - new Date(D.genere)) / 60000));
+  const txt = min < 1 ? "à jour à l'instant" : "mis à jour il y a " + min + " min";
+  document.getElementById("fraicheur").textContent = txt;
+  // en haut : même format que le Cockpit (« à jour à l'instant », « à jour il y a 5 min »…) ;
+  // orange au-delà de 15 min (la collecte est en retard) ; date et heure exactes au survol
+  const g = new Date(D.genere), s = (Date.now() - g) / 1000;
+  const ilya = s < 90 ? "à l'instant" : s < 3600 ? "il y a " + Math.round(s / 60) + " min"
+    : s < 86400 ? "il y a " + Math.round(s / 3600) + " h" : Math.floor(s / 86400) === 1 ? "hier" : "il y a " + Math.floor(s / 86400) + " j";
+  const maj = document.getElementById("maj");
+  maj.textContent = "à jour " + ilya;
+  maj.title = "Dernière collecte : " + g.toLocaleString("fr-FR");
+  maj.classList.toggle("vieux", s > 900);
+}
+setInterval(fraicheur, 30 * 1000);
+document.getElementById("actualiser").onclick = async () => {
+  const b = document.getElementById("actualiser"), t = document.getElementById("actualiser-t");
+  b.disabled = true; t.textContent = "Actualisation…";
+  try {
+    const r = await fetch("actualiser", { method: "POST" });
+    if (!r.ok) throw new Error(r.status);
+    await charger();
+    t.textContent = "À jour ✓";
+  } catch (e) {
+    t.textContent = "Échec, réessaie";
+  }
+  b.disabled = false;
+  setTimeout(() => { t.textContent = "Actualiser"; }, 3000);
+};
+// affiché dans le Cockpit : « tirer vers le bas » en haut de la page = actualiser.
+// Le Cockpit ne voit pas le doigt à l'intérieur de ce cadre : on lui transmet le geste.
+if (window.self !== window.top) (() => {
+  const COCKPIT = location.origin;  // le Cockpit sert cette page sous /jetons/ : même adresse
+  let g = null;
+  const enHaut = el => {
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      const st = getComputedStyle(n);
+      if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 1 && n.scrollTop > 0) return false;
+    }
+    return (document.scrollingElement || document.documentElement).scrollTop <= 0;
+  };
+  const dire = m => { try { window.parent.postMessage(m, COCKPIT); } catch (e) {} };
+  document.addEventListener("touchstart", e => {
+    g = null;
+    if (e.touches.length !== 1 || !enHaut(e.target)) return;
+    g = { y0: e.touches[0].clientY, x0: e.touches[0].clientX, decide: false, actif: false };
+  }, { passive: true });
+  document.addEventListener("touchmove", e => {
+    if (!g) return;
+    if (e.touches.length !== 1) { if (g.actif) dire({ cockpit: "annuler" }); g = null; return; }
+    const dy = e.touches[0].clientY - g.y0, dx = e.touches[0].clientX - g.x0;
+    if (!g.decide) {
+      if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return;
+      g.decide = true;
+      if (dy <= 0 || Math.abs(dx) > dy) { g = null; return; }
+      g.actif = true;
+    }
+    if (e.cancelable) e.preventDefault();
+    dire({ cockpit: "tirer", dy });
+  }, { passive: false });
+  document.addEventListener("touchend", () => { if (g && g.actif) dire({ cockpit: "lacher" }); g = null; });
+  document.addEventListener("touchcancel", () => { if (g && g.actif) dire({ cockpit: "annuler" }); g = null; });
+  // le Cockpit demande de remonter tout en haut (on a touché son en-tête)
+  window.addEventListener("message", e => {
+    if (e.origin !== COCKPIT || !e.data || e.data.cockpit !== "remonter") return;
+    (document.scrollingElement || document.documentElement).scrollTo({ top: 0, behavior: "smooth" });
+    document.querySelectorAll("main, section, div").forEach(n => {
+      if (n.scrollTop > 0 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) n.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+})();
+</script>
+</body>
+</html>

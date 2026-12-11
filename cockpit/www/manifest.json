@@ -1,0 +1,21 @@
+{
+  "name": "Cockpit",
+  "short_name": "Cockpit",
+  "start_url": "./",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#EEEEEC",
+  "theme_color": "#EEEEEC",
+  "description": "Le Cockpit : Claude, le serveur et les jetons.",
+  "icons": [
+    {"src": "icone-192.png?v=3", "sizes": "192x192", "type": "image/png"},
+    {"src": "icone-512.png?v=3", "sizes": "512x512", "type": "image/png"}
+  ],
+  "shortcuts": [
+    {"name": "Claude", "short_name": "Claude", "url": "./#claude", "icons": [{"src": "icone-192.png?v=3", "sizes": "192x192"}]},
+    {"name": "Serveur", "short_name": "Serveur", "url": "./#serveur", "icons": [{"src": "icone-192.png?v=3", "sizes": "192x192"}]},
+    {"name": "Jetons", "short_name": "Jetons", "url": "./#jetons", "icons": [{"src": "icone-192.png?v=3", "sizes": "192x192"}]}
+  ]
+}

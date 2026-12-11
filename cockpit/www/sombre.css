@@ -1,0 +1,109 @@
+/* Version sombre du Cockpit : active quand <html> porte la classe .sombre
+   (bouton lune de l'en-tête : automatique → sombre → clair). Les cartes de domaine gardent leurs dégradés. */
+html.sombre{
+  --citron:#5B8CFF; --sur-citron:#0B1438;
+  --fond:#111113; --encre:#EDEDEB; --gris:#A3A09C; --gris2:#7E7B77; --trait:#2C2C31;
+  --blanc:#1E1E22; --blanc2:#19191C; --noir:#2E2E34; --ambre-pale:#3A2E12; --rouge-pale:#3A1A16; --neutre:#5A5A62; --bord-rouge:#5A2A20; --bord-ambre:#5A4718;
+  --t-rouge:#FF8F80; --t-orange:#FF9F70; --t-ambre:#F2C45A; --t-vert:#7FD99A; --t-bleu:#86B6FF;
+  --verre:linear-gradient(135deg,rgba(40,40,45,.9),rgba(27,27,31,.72));
+  color-scheme:dark;
+}
+html.sombre .verre{border-color:rgba(255,255,255,.07);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 12px 34px rgba(0,0,0,.45)}
+html.sombre .points{background-image:radial-gradient(rgba(255,255,255,.14) 1.1px,transparent 1.6px)}
+html.sombre .pilule{border-color:rgba(255,255,255,.07)}
+html.sombre .pilule[aria-current="page"]{background:#EDEDEB;color:#141414;border-color:#EDEDEB}
+html.sombre .carte{box-shadow:0 18px 40px rgba(0,0,0,.5)}
+html.sombre [style*="border:1px solid #E6E5E1"],html.sombre .ot-logo{border-color:var(--trait)}
+#btn-theme[data-choix="sombre"]{color:var(--citron)}
+html.sombre [style*="color:#B8B6B2"],html.sombre [style*="color:#9C9893"]{color:var(--gris)!important}
+html.sombre .bas a:not([aria-current="page"]){color:var(--gris)}
+html.sombre .bas a[aria-current="page"]{background:#EDEDEB;color:#141414}
+html.sombre .cl-choix button:hover{background:rgba(255,255,255,.06)}
+/* barres de progression lisibles en sombre (27/10, demande de l'utilisateur) : le vert citron du Cockpit au lieu du noir.
+   Les barres colorées par leur niveau (style en ligne, Serveur) gardent leur couleur. */
+html.sombre .barre > div,html.sombre .barre > span,html.sombre .su-segs i b,html.sombre .ch-av-tete .barre > span{background:var(--citron)}
+html.sombre .su-segs i{background:#2C2C31}html.sombre .su-segs i.s-cadrer{box-shadow:inset 0 0 0 1.5px var(--citron)}
+html.sombre .su-segs i.s-fini b{background:var(--t-vert)}
+html.sombre .su-pas .arc{stroke:var(--citron)}html.sombre .su-pas .fond{fill:#1E1E22}
+html.sombre .ch-coche[aria-pressed="true"]{background:var(--citron);border-color:var(--citron);color:var(--sur-citron)}
+/* fenêtres (feuilles) en sombre : fond flouté et bien assombri derrière, fenêtre plus claire que la page, fin liseré (27/10) */
+html.sombre .voile{background:rgba(0,0,0,.62)}
+html.sombre .feuille{background:#202024;border:1px solid rgba(255,255,255,.09);border-bottom:0;box-shadow:0 -12px 50px rgba(0,0,0,.6)}
+@media(min-width:700px){html.sombre .feuille{border-bottom:1px solid rgba(255,255,255,.09)}}
+html.sombre .feuille .place,html.sombre .feuille .bloc-f{background:#2A2A30;border-color:rgba(255,255,255,.06)}
+html.sombre .feuille .place .ic{background:#34343B}
+html.sombre .feuille::before{background:#55555E}
+/* audit UX du 27/10 : en sombre, ce qui est choisi ou principal passe en clair (le --noir sombre ne se distinguait plus du fond) */
+html.sombre .btn.plein,html.sombre .cl-nouvelle,html.sombre .ot-go,html.sombre .ot-pill-retour,
+html.sombre .srv-seg button[aria-pressed="true"],html.sombre .srv-racines button[aria-pressed="true"],
+html.sombre .srv-btn-f[aria-pressed="true"],html.sombre .choix button[aria-pressed="true"],html.sombre .ch-seg button[aria-pressed="true"],
+html.sombre .place[aria-pressed="true"]{background:#EDEDEB;color:#141414;border-color:#EDEDEB}
+html.sombre .voile{background:rgba(0,0,0,.45)}
+html.sombre .srv-c-cur{background:#EDEDEB;opacity:.5}html.sombre .srv-c-bulle{background:#34343B;color:#F2F2F0;border:1px solid rgba(255,255,255,.12)}
+html.sombre .cl-outil{background:#26262B}html.sombre .cl-outil:hover{background:#2E2E34}
+html.sombre .cl-attente{background:rgba(255,255,255,.04)}
+html.sombre .cl-lui code{background:rgba(255,255,255,.08)}
+html.sombre .cl-vers-bas{box-shadow:0 8px 20px rgba(0,0,0,.5)}
+html.sombre .cl-choix button[aria-pressed="true"]{background:#2A2A30}
+html.sombre .fi-onglets button[aria-selected="true"],html.sombre .ch-bascule button[aria-pressed="true"]{background:#EDEDEB;color:#141414;border-color:#EDEDEB}
+html.sombre .su-fiche-tete .su-segs i{background:rgba(255,255,255,.18)}
+html.sombre .ch-case-liens{accent-color:var(--citron)}
+html.sombre .secondaires button{background:#2A2A30;border-color:rgba(255,255,255,.08)}
+/* la suite (28/10) : barre « Annuler », minuteur en cours, heures des notifications */
+html.sombre .annuler{background:#2A2A30;border:1px solid rgba(255,255,255,.1)}
+html.sombre .jr-focus{background:#202024;border:1px solid rgba(255,255,255,.09)}
+html.sombre .n-heure{background:#2A2A30;border-color:rgba(255,255,255,.12)}
+html.sombre .jr-prio-c{background:#202024;border-color:rgba(255,255,255,.09)}
+/* ordinateur (28/10) : menu de côté, en-tête fixe, écran Claude */
+html.sombre .ca-l[aria-current="page"],html.sombre .ca-noter{background:#EDEDEB;color:#141414}
+html.sombre .ca-l[aria-current="page"] svg{color:#141414}html.sombre .ca-noter svg{stroke:#141414}
+html.sombre .ca-l[aria-current="page"] kbd{color:#66625E}
+html.sombre .ca-noter kbd{background:rgba(0,0,0,.08);border-color:rgba(0,0,0,.14);color:#66625E}
+html.sombre .cote-app{background:#16161A}
+html.sombre .cl-moi{box-shadow:none}
+html.sombre .feuille.tiroir{border:0;border-left:1px solid rgba(255,255,255,.09);box-shadow:-24px 0 60px rgba(0,0,0,.5)}
+/* P7 (28/10) — Serveur : les jauges processeur, mémoire, disque n'ont plus de couleur en ligne quand tout va bien :
+   elles prennent la règle des barres ci-dessus (citron en sombre) ; orange et rouge restent pour les alertes. */
+html.sombre .srv-etat{border-color:rgba(255,255,255,.07)}
+/* P7 (28/10) — VAUT POUR LES DEUX THÈMES (rangé ici car index.html n'est pas à l'agent qui l'a écrit) :
+   sur téléphone, le flou des cartes .verre coûte cher au défilement (71 cartes floutées sur Outils). Les cartes gardent
+   leur fond, sans flou. Le flou reste là où quelque chose passe vraiment dessous : en-tête (.tete), barre du bas (.bas),
+   voile et fenêtres (.voile, .feuille), en-tête de conversation Claude (.cl-tete), barre de l'outil ouvert (.ot-visu-barre). */
+@media(max-width:899px){
+  .verre:not(.bas):not(.tete):not(.feuille):not(.voile):not(.ot-visu-barre){-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+/* écran Claude : le texte du bouton citron « Autoriser et continuer » / « Appliquer le plan » reste foncé (il était clair sur citron) */
+html.sombre .cl-oui{color:#141414}
+html.sombre .cl-nouvelle svg{stroke:#141414}  /* le + du bouton clair « Nouvelle conversation » (29/10) */
+html.sombre .ch-lancer-btn svg,html.sombre .ch-lancer .btn.plein svg{stroke:#141414}  /* « Lancer » : bouton clair en sombre, étoile foncée (29/10) */
+/* 30/10 : boutons citron de l'écran Claude (Autoriser, Appliquer le plan, Ajouter les étapes) : texte foncé, lisible sur le citron */
+html.sombre .cl-oui{color:var(--noir)}
+html.sombre .cl-etape[aria-pressed="true"] .case{background:var(--citron);border-color:var(--citron);color:var(--sur-citron)}
+html.sombre .cl-etape:disabled .case{background:var(--trait);border-color:var(--trait);color:var(--gris)}
+html.sombre .cl-son-jouer .barre i{background:var(--citron)}
+html.sombre .cl-son-jouer .pochette em{color:var(--noir)}
+/* 31/10 : code à copier dans les réponses de Claude (bouton « deux pages ») */
+html.sombre .cl-code:hover code{background:rgba(255,255,255,.14)}
+html.sombre .cl-code.copie code{background:var(--citron);color:var(--sur-citron)}
+html.sombre .cl-lui pre code{background:none}
+/* 31/10 : fenêtre « Compte » (réserve) : ce qui reste en citron, choix en clair sur foncé */
+html.sombre .cl-cpt-case .cuve i{background:var(--citron)}
+html.sombre .cl-cpt-case.on .cuve{outline-color:var(--citron)}
+html.sombre .cl-cpt-puces button[aria-pressed="true"]{background:#EDEDEB;color:#141414;border-color:#EDEDEB}
+html.sombre .n-liste{background:#2A2A30;border-color:rgba(255,255,255,.06)}
+html.sombre .n-ligne + .n-ligne{border-color:rgba(255,255,255,.07)}
+html.sombre .bascule::after{background:var(--encre)}html.sombre .bascule:checked::after{background:#fff}
+html.sombre .bascule:checked{background:var(--citron)}
+
+
+
+html.sombre .pj-chiffres button[aria-pressed="true"]{background:#EDEDEB;color:#141414}  /* 02/11 : compteur de la page Projets choisi */
+/* 02/11 piste A sur ordinateur : menu sans pavé clair non plus en sombre */
+@media(min-width:900px){
+  html.sombre:not(.panneau) .ca-l[aria-current="page"]{background:rgba(255,255,255,.08);color:var(--encre)}
+  html.sombre:not(.panneau) .ca-l[aria-current="page"] svg{color:var(--encre)}
+  html.sombre:not(.panneau) .ca-l[aria-current="page"] kbd{color:var(--gris)}
+  html.sombre:not(.panneau) .ca-noter{background:none;color:var(--encre);border:1px solid var(--trait)}
+  html.sombre:not(.panneau) .ca-noter svg{stroke:var(--encre)}
+  html.sombre:not(.panneau) .ca-noter kbd{background:none;border-color:var(--trait);color:var(--gris)}
+}

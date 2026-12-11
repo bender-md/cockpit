@@ -1,0 +1,9 @@
+[Unit]
+Description=Cockpit - tailles des dossiers, une fois par jour
+
+[Timer]
+OnCalendar=*-*-* 05:15
+Persistent=true
+
+[Install]
+WantedBy=timers.target

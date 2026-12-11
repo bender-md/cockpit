@@ -1,0 +1,71 @@
+/*
+« Envoyer au Cockpit » : l'AirDrop maison. Dans Partager (iPhone et Mac) et en Action rapide du Finder.
+Chaque élément part en corps brut sur POST <Cockpit>/claude/partage?nom=<nom du fichier> ;
+il attend ensuite dans l'écran Claude du Cockpit (bouton Joindre). Lancé seul : dernière capture d'écran ou un fichier.
+Réponse du Cockpit : {"ok": true, "nom": …} ou {"ok": false, "erreur": "…"}.
+*/
+#define name Envoyer au Cockpit
+#define color blue
+#define glyph paperAirplane
+#define inputs image, file, pdf, media, text, richtext, url, webpage
+#define from sharesheet, quickactions
+#define quickactions finder, services
+
+#include 'actions/documents'
+#include 'actions/photos'
+#include 'actions/web'
+#include 'actions/sharing'
+
+@elements = ShortcutInput
+if !@elements {
+    menu "Envoyer au Cockpit" {
+        item "Dernière capture d'écran":
+            @elements = getLatestScreenshots(1)
+        item "Choisir des fichiers":
+            @elements = selectFile(true)
+    }
+}
+
+@envoyes = 0
+@erreurs = ""
+for element in @elements {
+    @fichier = @element
+    @type = typeOf(@element)
+    // un lien ou un texte part comme petit fichier texte (sinon le raccourci téléchargerait la page)
+    // (Set Name ajoute lui-même l'extension .txt)
+    @enTexte = "{@element}"
+    if @type == "URL" {
+        @fichier = setName(@enTexte, "lien")
+    } else {
+        if @type contains "Text" {
+            @fichier = setName(@enTexte, "texte")
+        }
+    }
+    const nomSeul = getFileDetail(@fichier, "Name")
+    const extension = getFileDetail(@fichier, "File Extension")
+    @nom = "{nomSeul}.{extension}"
+    if !extension {
+        @nom = "{nomSeul}"
+    }
+    const nomCode = urlEncode(@nom)
+    // action brute : fileRequest() de Cherri n'accepte qu'un dictionnaire comme corps, ici on envoie le fichier lui-même
+    const reponse = rawAction("is.workflow.actions.downloadurl", {
+        "WFURL": "__COCKPIT_URL__/claude/partage?nom={nomCode}",
+        "WFHTTPMethod": "POST",
+        "WFHTTPBodyType": "File",
+        "WFRequestVariable": "${@fichier}"
+    })
+    const detail = getDictionary(reponse)
+    const erreur = getValue(detail, "erreur")
+    if erreur {
+        @erreurs = "{@erreurs}{@nom} : {erreur}\n"
+    } else {
+        @envoyes += 1
+    }
+}
+
+if @erreurs {
+    alert("{@erreurs}", "Pas envoyé")
+} else {
+    showNotification("{@envoyes} élément(s) attend(ent) dans l'écran Claude.", "Envoyé au Cockpit ✓")
+}

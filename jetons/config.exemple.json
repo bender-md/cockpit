@@ -1,0 +1,7 @@
+{
+  "_note": "Modèle de $COCKPIT_DATA/comptes/comptes.json (format : claude/COMPTES.md). Sans ce fichier : un seul compte, /root/.claude, nommé « Mon compte ». Les comptes en plus s'ajoutent avec ajouter_compte.sh, pas à la main. Les réglages (ports, dossiers, prénom) sont dans /etc/cockpit/cockpit.env.",
+  "seuil": 92,
+  "comptes": [
+    {"nom": "Mon compte", "dossier": "/root/.claude", "defaut": true}
+  ]
+}

@@ -1,0 +1,12 @@
+[Unit]
+Description=Cockpit - place prise par les dossiers (page Serveur)
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/cockpit/cockpit.env
+Environment=HOME=/root
+Environment=PATH=/opt/cockpit/claude/bin:/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 /opt/cockpit/cockpit/dossiers.py
+ExecStartPost=-/usr/bin/systemctl start --no-block cockpit-collecte.service
+WorkingDirectory=/opt/cockpit/cockpit
+Nice=10

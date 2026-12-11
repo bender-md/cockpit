@@ -1,0 +1,18 @@
+[Unit]
+Description=Dictée maison du Cockpit (transcription Groq + Claude Haiku)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/cockpit/cockpit.env
+EnvironmentFile=-/etc/cockpit/secrets.env
+Environment=HOME=/root
+Environment=PATH=/opt/cockpit/claude/bin:/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 /opt/cockpit/dictee/serveur.py
+Restart=always
+RestartSec=3
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+[Unit]
+Description=Cockpit - page web (écran Claude, suivi du serveur, jetons), servie sur le tailnet par Tailscale
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/cockpit/cockpit.env
+EnvironmentFile=-/etc/cockpit/secrets.env
+Environment=HOME=/root
+Environment=PATH=/opt/cockpit/claude/bin:/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 /opt/cockpit/cockpit/serveur.py 127.0.0.1 ${PORT_COCKPIT}
+WorkingDirectory=/opt/cockpit/cockpit
+Restart=always
+RestartSec=5
+CPUWeight=400
+IOWeight=400
+MemoryHigh=200M
+MemoryMax=400M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+{
+  "name": "Tableau des jetons",
+  "short_name": "Jetons",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#EEEEEC",
+  "theme_color": "#EEEEEC",
+  "icons": [
+    {"src": "icone-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icone-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

@@ -1,0 +1,15 @@
+[Unit]
+Description=Token Tracker du Cockpit (page + data.json sur 127.0.0.1:PORT_JETONS)
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/cockpit/cockpit.env
+EnvironmentFile=-/etc/cockpit/secrets.env
+Environment=HOME=/root
+Environment=PATH=/opt/cockpit/claude/bin:/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 /opt/cockpit/jetons/serveur.py 127.0.0.1 ${PORT_JETONS}
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

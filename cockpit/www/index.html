@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icone-180.png?v=3">
+<link rel="icon" href="favicon.ico?v=3" sizes="any">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=3">
+<link rel="icon" type="image/png" sizes="32x32" href="icone-32.png?v=3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Cockpit">
+<meta name="theme-color" content="#EEEEEC">
+<title>Cockpit</title>
+<link rel="preload" href="polices/outfit-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="polices/outfit.css">
+<style>
+/* Cockpit : fond uni clair, verre blanc, accent bleu (variable --citron), police Outfit. */
+:root{
+  --fond:#EEEEEC; --encre:#141414; --gris:#66625E; --gris2:#8C8884; --trait:#DDDCD8; --citron:#3D6BFF; --sur-citron:#fff;
+  --blanc:#fff; --blanc2:#F1F0EC; --noir:#141414; --ambre-pale:#FBF0D9; --rouge-pale:#FBE4E1; --neutre:#C9C6C0; --bord-rouge:#F0C9B8; --bord-ambre:#EFDDB0;
+  --t-rouge:#9B1C12; --t-orange:#B4380A; --t-ambre:#7A5208; --t-vert:#4E7A10; --t-bleu:#2E6FD1;
+  --verre:linear-gradient(135deg,rgba(255,255,255,.92),rgba(255,255,255,.62));
+  --police:Outfit,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--fond);color:var(--encre);font-family:var(--police);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button,input,textarea{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit}
+.verre{background:var(--verre);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%);border:1px solid rgba(255,255,255,.95);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 12px 34px rgba(40,40,30,.08)}
+.points{background-image:radial-gradient(rgba(255,255,255,.55) 1.1px,transparent 1.6px);background-size:9px 9px}
+.wrap{max-width:1440px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 120px max(16px,env(safe-area-inset-left))}
+@media(min-width:900px){.wrap{padding:26px 32px 120px}}
+
+/* en-tête */
+.tete{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:22px}
+/* l'en-tête reste en haut quand on descend, sur toutes les pages (27/10) ; pas dans une conversation Claude, qui a le sien */
+.tete{position:sticky;top:0;z-index:25;background:color-mix(in srgb,var(--fond) 70%,transparent);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%);margin:calc(-1 * max(18px,env(safe-area-inset-top))) calc(-1 * max(16px,env(safe-area-inset-right))) 22px calc(-1 * max(16px,env(safe-area-inset-left)));padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left))}
+@media(min-width:900px){.tete{margin:-26px -32px 22px;padding:26px 32px 12px}}
+@media(max-width:899px){body:has(.cl[data-mode="conv"]) .tete{position:static}}
+html.panneau .tete,html.panneau #bas,html.panneau #btn-idee,html.panneau #tirer{display:none!important}
+html.panneau .wrap{padding:10px 12px 20px!important}
+html.panneau.fenetre-liste .cl[data-mode="conv"] .cl-retour{display:grid!important}
+html.panneau.fenetre-liste:has(.cl[data-mode="liste"]) .cl-tete{display:none!important}
+html.panneau.fenetre-liste:has(.cl[data-mode="liste"]) .wrap{padding-top:10px!important}
+.marque{display:flex;align-items:center;gap:10px;font-weight:500;font-size:17px;text-decoration:none;margin-right:10px}
+.pilules{display:none;gap:8px;flex-wrap:wrap}
+@media(min-width:900px){.pilules{display:flex}}
+.pilule{display:flex;align-items:center;gap:8px;text-decoration:none;border-radius:999px;padding:12px 16px;font-size:15px;border:1px solid rgba(255,255,255,.95)}
+.pilule[aria-current="page"]{background:var(--noir);color:#fff;border-color:var(--encre)}
+.espace{flex:1 1 10px}
+.rond{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;border:0;padding:0}
+.rond svg{width:19px;height:19px}
+.rond.tourne svg{animation:tourne 1s linear infinite}
+@keyframes tourne{to{transform:rotate(360deg)}}
+.avatar{width:46px;height:46px;border-radius:50%;background:var(--noir);color:var(--citron);display:grid;place-items:center;font-weight:600}
+.marque-t{display:flex;flex-direction:column;line-height:1.15;min-width:0}.marque{min-width:0}
+.tete .rond,.tete .avatar{flex:none}
+.maj{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#btn-theme .soleil{display:none}html.sombre #btn-theme .soleil{display:block}html.sombre #btn-theme .lune{display:none}
+.maj{font-size:11px;font-weight:400;color:var(--gris)}
+/* Cockpit v2 : 8 onglets sur une ligne → pilules plus serrées, et l'heure de mise à jour seulement sur les grands écrans */
+@media(min-width:900px) and (max-width:1599px){.pilule{padding:10px 13px;gap:6px;font-size:14px}.pilules{gap:6px}}
+
+/* titres */
+h1{margin:0;font-size:34px;font-weight:500;line-height:1.1;letter-spacing:-.01em}
+.sous{margin:2px 0 0;font-size:34px;font-weight:300;font-style:italic;line-height:1.1;color:var(--gris2)}
+@media(min-width:900px){h1,.sous{font-size:44px}}
+h2{margin:0;font-size:19px;font-weight:400}
+.petit{font-size:13px;color:var(--gris)}
+
+/* grilles */
+.deux{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
+.principal{flex:999 1 620px;min-width:0;display:flex;flex-direction:column;gap:22px}
+.cote{flex:1 1 330px;min-width:0;display:flex;flex-direction:column;gap:18px}
+
+/* chiffre + cibles */
+.haut{display:flex;flex-wrap:wrap;align-items:flex-end;gap:26px}
+.gros{display:flex;align-items:flex-end;gap:14px}
+.gros b{font-size:104px;font-weight:300;line-height:.82;letter-spacing:-.03em}
+.cibles{flex:1 1 380px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cible .bande{height:46px;border-radius:14px;position:relative;overflow:hidden}
+.cible .bande i{position:absolute;width:7px;height:7px;border-radius:50%}
+.cible span{display:block;margin-top:8px;font-size:14px;font-weight:500}
+.cible small{display:block;font-size:12px;color:var(--gris)}
+
+/* cartes de projet */
+.cartes{display:flex;gap:16px;flex-wrap:wrap}
+@media(max-width:899px){.cartes{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:4px 16px 10px;scroll-snap-type:x mandatory}.carte{flex:0 0 82%!important;scroll-snap-align:start}}
+.carte{flex:1 1 240px;min-height:240px;border-radius:32px;padding:22px;color:#fff;display:flex;flex-direction:column;gap:8px;text-align:left;border:0;box-shadow:0 18px 40px rgba(40,40,30,.16)}
+.carte .ligne1{display:flex;align-items:center;gap:12px}
+.carte h3{margin:0;font-size:21px;font-weight:400;line-height:1.1}
+.fleche{margin-left:auto;flex:none;width:50px;height:50px;border-radius:50%;background:var(--noir);display:grid;place-items:center}
+.fleche svg{width:18px;height:18px}
+.carte .action{margin:auto 0 0;font-size:14px;line-height:1.35}
+.carte .lib{margin:3px 0 0;font-size:13px;opacity:.85}
+.carte{cursor:pointer}
+.anneau-ic{flex:none;width:48px;height:48px;border-radius:50%;border:2px solid rgba(255,255,255,.9);border-right-color:rgba(255,255,255,.3);display:grid;place-items:center}
+.prochaine{margin-top:auto;background:rgba(255,255,255,.14);border-radius:18px;padding:12px 14px}
+.prochaine small{display:block;font-size:10px;letter-spacing:.14em;opacity:.8}
+.prochaine p{margin:3px 0 0;font-size:15px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pied-carte{display:flex;align-items:center;gap:8px;min-height:40px}
+.mini-os{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.92);display:grid;place-items:center;font-size:19px;text-decoration:none;color:var(--encre)}
+.mini-fait{margin-left:auto;display:flex;align-items:center;gap:6px;border:0;background:var(--blanc);color:var(--encre);border-radius:999px;padding:9px 14px 9px 10px;font-size:14px;font-weight:500}
+.vide-carte{flex:1 1 240px;min-height:240px;border-radius:32px;border:1.5px dashed var(--trait);display:grid;place-items:center;color:var(--gris);text-align:center;padding:20px}
+
+/* blocs blancs */
+.bloc{border-radius:30px;padding:20px}
+.bloc-tete{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.bloc-tete a,.bloc-tete button.lien{margin-left:auto;font-size:13px;color:var(--gris);text-decoration:none;background:none;border:0;padding:0}
+.bloc-tete a.noir-btn{background:var(--noir);color:#fff;padding:9px 15px;border-radius:999px}
+.noir-btn{border:0;background:var(--noir);color:#fff;border-radius:999px;padding:9px 15px;font-size:13px;text-decoration:none}
+
+/* Maintenant */
+.maintenant{border-radius:32px;padding:22px;color:#fff;background:radial-gradient(90% 80% at 100% 0%,#3A3A44 0%,transparent 60%),#141416;display:flex;flex-direction:column;gap:10px;box-shadow:0 18px 40px rgba(0,0,0,.18)}
+.maintenant .lettres{font-size:12px;letter-spacing:.12em;color:var(--citron)}
+.maintenant b{font-size:25px;font-weight:400;line-height:1.18}
+.puce{border-radius:999px;padding:4px 10px;font-size:12px}
+.fait-btn{display:flex;align-items:center;gap:12px;border:0;background:var(--blanc);color:var(--encre);border-radius:999px;padding:7px 7px 7px 20px;font-size:15px;font-weight:500;margin-top:4px;width:100%}
+.fait-btn span{color:var(--sur-citron);margin-left:auto;width:40px;height:40px;border-radius:50%;background:var(--citron);display:grid;place-items:center}
+.lien-clair{background:none;border:0;color:#B8B6B2;font-size:13px;text-align:left;padding:0}
+
+/* Lancer */
+.lancer{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 6px}
+.app{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12px;text-align:center;text-decoration:none;line-height:1.2}
+.app i{width:58px;height:58px;border-radius:19px;display:grid;place-items:center;font-style:normal;font-size:20px;font-weight:500;background:var(--blanc);border:1px solid var(--trait)}
+
+/* Agents */
+.ag{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-top:1px solid var(--trait)}
+.ag:first-of-type{border-top:0}
+.ag-l{display:flex;align-items:center;gap:10px;font-size:15px}
+.ag-l small{margin-left:auto;font-size:12px;color:var(--gris);text-align:right}
+.ag-rep{display:flex}.ag-rep .lien-gris{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--trait);border-radius:999px;background:none;color:var(--encre);font:inherit;font-size:13px;text-decoration:none;cursor:pointer}
+.pt{width:8px;height:8px;border-radius:50%;flex:none}
+.barre{height:5px;border-radius:4px;background:var(--blanc2);overflow:hidden}
+.barre div{height:100%;background:var(--noir);border-radius:4px}
+
+/* Ma vie */
+.anneaux{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center}
+.anneau{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:none;padding:0}
+.anneau svg{width:64px;height:64px}
+.anneau span{font-size:13px}
+
+/* onglets de liste */
+.tabs{display:flex;gap:clamp(18px,5vw,34px);border-bottom:1px solid var(--trait);overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+@media(max-width:560px){.tabs{-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);padding-right:28px}}
+.tabs button{border:0;background:none;padding:0 2px 12px;font-size:18px;font-weight:300;color:var(--gris);white-space:nowrap;display:flex;align-items:center;gap:8px}
+.tabs button{border-bottom:2px solid transparent!important}.tabs button[aria-selected="true"]{color:var(--encre);font-weight:400;border-bottom-color:var(--encre)!important}
+.tabs em{font-style:normal;background:var(--blanc);color:var(--encre);border-radius:999px;font-size:11px;padding:2px 8px}
+.tabs button[aria-selected="true"] em{background:var(--noir);color:#fff}
+
+/* semaine */
+.semaine{display:grid;grid-template-columns:90px repeat(7,minmax(0,1fr));gap:6px;align-items:center}
+.semaine .j{font-size:12px;color:var(--gris);text-align:center}
+.semaine .j.auj{color:var(--encre);font-weight:600}
+.case{height:44px;border-radius:12px;border:1px solid var(--trait);background:var(--blanc);display:grid;place-items:center;font-size:13px;padding:0}
+.case.on{border-color:transparent;color:#fff}
+.semaine .nom{font-size:14px}
+
+/* feuille (panneau) */
+.voile{position:fixed;inset:0;background:rgba(20,20,20,.32);-webkit-backdrop-filter:blur(10px) saturate(120%);backdrop-filter:blur(10px) saturate(120%);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:700px){.voile{align-items:center}}
+.feuille{width:100%;max-width:560px;max-height:86vh;overflow:auto;background:var(--blanc2);border-radius:28px 28px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;box-shadow:0 -10px 40px rgba(0,0,0,.18)}
+@media(min-width:700px){.feuille{border-radius:28px}}
+.feuille > *{flex-shrink:0}  /* une fenêtre plus haute que l'écran défile, elle n'écrase pas ses blocs (onglets des fiches) */
+.feuille h3{margin:0;font-size:22px;font-weight:500}
+.feuille label{font-size:13px;color:var(--gris)}
+.feuille textarea,.feuille input[type=text]{width:100%;border:1px solid var(--trait);border-radius:14px;padding:12px;background:var(--blanc);resize:vertical}
+.choix{display:flex;flex-wrap:wrap;gap:8px}
+.choix-notes{display:grid;grid-template-columns:repeat(5,1fr)}.choix-notes button{min-height:48px;padding:0;font-size:16px}
+.choix button{border:1px solid var(--trait);background:var(--blanc);border-radius:999px;padding:9px 14px;font-size:14px}
+.choix button[aria-pressed="true"]{background:var(--noir);color:#fff;border-color:var(--encre)}
+.histo{font-size:12px;color:var(--gris);display:flex;flex-direction:column;gap:3px}
+.boutons{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--trait);background:var(--blanc);border-radius:999px;padding:11px 18px;font-size:15px}
+.btn.plein{background:var(--noir);color:#fff;border-color:var(--encre)}
+.fe-barre{position:sticky;top:-22px;z-index:4;margin:-22px -20px 0;padding:8px 10px 6px;min-height:56px;display:flex;align-items:center;justify-content:center;background:inherit;border-radius:28px 28px 0 0;touch-action:none;cursor:grab}
+.fe-barre .poignee{width:44px;height:5px;border-radius:3px;background:var(--neutre)}
+.fe-x{position:absolute;right:10px;top:8px;width:40px;height:40px;border-radius:50%;border:1px solid var(--trait);background:var(--blanc);display:grid;place-items:center;padding:0;color:var(--encre)}
+@media(max-width:699px){.feuille{max-height:84vh}.feuille .fil{max-height:none;overflow:visible}}
+@media(min-width:700px){.fe-barre .poignee{display:none}}
+.feuille label.place{color:var(--encre)}.feuille label.place:has(input:disabled){opacity:.5}
+@media(min-width:700px){.feuille::before{display:none}}
+/* clavier ouvert (téléphone) : la fenêtre colle au clavier, sans la marge du bas de l'écran (27/10) */
+html.ck-clavier .voile{bottom:auto;top:var(--cl-vv-haut,0px);height:var(--ck-vv-h,100%)}
+html.ck-clavier .feuille{max-height:calc(var(--ck-vv-h,100vh) - 24px);padding-bottom:14px}
+/* iPhone (29/10) : la barre ⌃ ⌄ ✓ posée sur le clavier ne compte pas dans la partie visible : elle recouvrait le bas des
+   fenêtres et de la zone de saisie de Claude (les boutons n'étaient plus accessibles). On laisse sa place, --ck-acc. */
+html.ios{--ck-acc:52px}
+html.ios.ck-clavier .voile{height:calc(var(--ck-vv-h,100%) - var(--ck-acc))}
+html.ios.ck-clavier .feuille{max-height:calc(var(--ck-vv-h,100vh) - var(--ck-acc) - 24px)}
+/* bouton avec icône : l'icône centrée sur le texte */
+.feuille .btn:has(> svg){display:inline-flex;align-items:center;justify-content:center;gap:7px}
+/* barre du bas (téléphone) */
+.bas{position:fixed;left:14px;right:86px;bottom:calc(14px + env(safe-area-inset-bottom));height:66px;border-radius:999px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;padding:0 6px;z-index:30}
+.bas a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;text-decoration:none;color:var(--encre);border-radius:999px;padding:8px 0}
+.bas a[aria-current="page"]{background:var(--noir);color:#fff}
+.bas svg{width:21px;height:21px}
+.plus{color:var(--plus-c,#5B8CFF);position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));width:66px;height:66px;border-radius:50%;background:var(--noir);border:0;display:grid;place-items:center;z-index:30;box-shadow:0 10px 26px rgba(0,0,0,.25)}
+@media(min-width:900px){.bas{display:none}.plus{right:32px;bottom:32px}}
+/* clavier ouvert (téléphone) : on cache la barre du bas et le + */
+@media(max-width:899px){body.saisie .bas,body.saisie .plus{display:none}}
+@media(min-width:900px){.plus{display:none}}
+/* 01/11 : tableaux dans les messages (md) : vrai tableau sur ordinateur, fiches sur téléphone */
+.md-tab{margin:8px 0;max-width:100%}.md-tab th,.md-tab td{overflow-wrap:normal;word-break:normal;hyphens:none}.md-tab table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.4}
+.md-tab th{text-align:left;font-weight:500;color:var(--gris);font-size:12.5px;padding:6px 10px;border-bottom:1px solid var(--trait)}
+.md-tab td{padding:8px 10px;border-bottom:1px solid var(--trait);vertical-align:top}.md-tab tr:last-child td{border-bottom:0}
+@media(max-width:699px){
+  /* 01/11 (demande : « beaucoup trop gros ») : sur téléphone, un vrai tableau compact ; les fiches seulement au-delà de 4 colonnes */
+  .md-tab table{display:table!important;font-size:13px;line-height:1.35}.md-tab th{font-size:11.5px;padding:4px 6px}.md-tab td{padding:6px}
+  .md-tab th:first-child,.md-tab td:first-child{padding-left:0}
+  .md-tab.fiches table,.md-tab.fiches tbody,.md-tab.fiches tr,.md-tab.fiches td{display:block!important;width:auto}.md-tab.fiches thead{display:none}
+  .md-tab.fiches tr{border-bottom:1px solid var(--trait);padding:6px 0}.md-tab.fiches tr:last-child{border-bottom:0}
+  .md-tab.fiches td{border:0;padding:1px 0;display:flex!important;gap:8px}.md-tab.fiches td::before{content:attr(data-col);flex:none;max-width:45%;color:var(--gris);font-size:12px}
+  .md-tab.fiches td:first-child{font-weight:500}.md-tab.fiches td:first-child::before{display:none}.md-tab.fiches td:empty{display:none}
+}
+/* pas de version paysage sur téléphone (27/10) : un écran plein invite à le tourner ; ordinateur et tablette inchangés */
+.paysage{display:none}
+@media(orientation:landscape) and (max-height:520px) and (hover:none) and (pointer:coarse){
+  .paysage{display:flex;position:fixed;inset:0;z-index:9999;background:var(--fond);color:var(--encre);flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;font-size:18px}
+  .paysage span{color:var(--gris);font-size:15px}
+  html,body{overflow:hidden!important}
+}
+
+#nouv-version{position:fixed;left:50%;transform:translateX(-50%);top:calc(72px + env(safe-area-inset-top));z-index:60;min-height:44px;max-width:calc(100vw - 28px);display:flex;align-items:center;gap:12px;padding:6px 6px 6px 16px;border:0;border-radius:999px;background:var(--noir);color:var(--fond);font:inherit;font-size:14px;box-shadow:0 12px 30px rgba(0,0,0,.22);white-space:nowrap}
+#nouv-version b{font-weight:500;background:var(--citron);color:var(--sur-citron);border-radius:999px;padding:8px 14px}
+html.sombre #nouv-version{background:#2A2A30;color:#F2F2F0}
+/* téléphone : sous l'en-tête (Cockpit ou conversation), sans cacher ses boutons */
+@media(min-width:900px){html:not(.panneau) #nouv-version{top:calc(var(--tete-h,64px) + 10px);left:calc(50% + var(--cote,0px) / 2)}}
+#actu-etat{position:fixed;left:50%;transform:translateX(-50%);top:calc(72px + env(safe-area-inset-top));z-index:61;width:min(420px,calc(100vw - 28px));background:var(--noir);color:var(--fond);border-radius:18px;padding:10px 14px 11px;display:flex;flex-direction:column;gap:7px;box-shadow:0 12px 30px rgba(0,0,0,.22)}
+html.sombre #actu-etat{background:#2A2A30;color:#F2F2F0}
+#actu-etat[hidden]{display:none}
+#actu-etat .ae-l{display:flex;align-items:baseline;gap:10px;min-width:0;font-size:14px}#actu-etat b{font-weight:500;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#actu-etat small{flex:none;font-size:13px;opacity:.75}
+#actu-etat .ae-rail{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden}
+#actu-etat .ae-rail i{display:block;height:100%;border-radius:2px;background:var(--citron);transition:width .9s linear}
+@media(min-width:900px){html:not(.panneau) #actu-etat{top:calc(var(--tete-h,64px) + 10px);left:calc(50% + var(--cote,0px) / 2)}}
+.toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--noir);color:#fff;border-radius:999px;padding:10px 18px;font-size:14px;z-index:60;display:none;max-width:90vw}
+.annuler{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:55;width:min(440px,calc(100vw - 32px));background:#141414;color:#F2F2F0;border-radius:20px;padding:6px 6px 6px 18px;display:flex;align-items:center;gap:10px;box-shadow:0 12px 30px rgba(0,0,0,.3);overflow:hidden;font-size:15px}
+.annuler[hidden]{display:none}
+.n-groupe{display:flex;flex-direction:column;gap:6px}
+.n-groupe h4{margin:0 6px;font-size:12px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--gris)}
+.n-liste{background:var(--blanc);border:1px solid var(--trait);border-radius:18px;overflow:hidden}
+.feuille label.n-ligne{color:var(--encre);font-size:15px}
+.n-ligne{display:flex;align-items:center;gap:10px;padding:10px 14px;min-height:58px;cursor:pointer;color:var(--encre)}
+.n-ligne + .n-ligne{border-top:1px solid var(--trait)}
+.n-ligne.n-info{cursor:default;min-height:0}
+.n-txt{flex:1;min-width:0}
+.n-txt b{display:block;font-size:15px;font-weight:500;line-height:1.25}
+.n-txt small{display:block;font-size:12.5px;color:var(--gris);line-height:1.3;margin-top:2px}
+.n-ligne:has(input:disabled){opacity:.5;cursor:default}
+.n-ligne .n-heure{flex:none}
+.bascule{appearance:none;-webkit-appearance:none;flex:none;width:46px;height:28px;margin:0;border-radius:999px;background:var(--neutre);position:relative;cursor:pointer;transition:background .15s}
+.bascule::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--blanc);box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s}
+.bascule:checked{background:var(--citron)}
+.bascule:checked::after{transform:translateX(18px);background:#fff}
+.n-heure{font:inherit;font-size:13px;border:1px solid var(--trait);border-radius:10px;padding:4px 8px;background:var(--blanc);color:var(--encre);min-height:34px}.annuler span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.annuler button{flex:none;border:0;background:none;color:#5B8CFF;font:inherit;font-weight:600;min-height:44px;padding:0 14px;border-radius:14px}
+.annuler #annuler-ok{width:44px;padding:0;display:grid;place-items:center;color:#F2F2F0;background:rgba(255,255,255,.1);border-radius:14px;margin-left:-4px}
+.annuler i{position:absolute;left:0;bottom:0;height:3px;background:#5B8CFF;width:100%;transform-origin:left}
+@media(min-width:900px){.annuler{bottom:32px}}
+.tirer{position:fixed;left:50%;top:0;margin-left:-20px;width:40px;height:40px;border-radius:50%;background:var(--blanc);display:grid;place-items:center;z-index:40;opacity:0;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.12)}
+.tirer.tourne svg{animation:tourne 1s linear infinite}
+/* sphère de points (01/11) : <i class="sphere"></i> ; chargements avec titre + étape : .charge */
+i.sphere{display:inline-block;flex:none;width:30px;height:30px;--sphere-c:var(--citron)}i.sphere canvas{display:block;width:100%;height:100%}
+.charge{display:flex;align-items:center;gap:14px;margin:12px 0;padding:16px 18px;border-radius:22px;background:var(--blanc);border:1px solid var(--trait)}
+.charge i.sphere{width:46px;height:46px}.charge b{display:block;font-size:17px;font-weight:600;color:var(--t-bleu)}.charge small{display:block;font-size:14px;color:var(--gris)}
+.app-logo{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}
+.vide{color:var(--gris);font-size:14px;padding:6px 0}
+.ag-l .titre{min-width:0}
+.ag .petit{overflow-wrap:anywhere}
+.ag-crons summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;min-height:40px;font-size:14px;color:var(--gris)}.ag-crons summary::-webkit-details-marker{display:none}
+.ag-crons summary .chev{margin-left:auto;font-style:normal;font-size:18px;transition:transform .15s}.ag-crons[open] summary .chev{transform:rotate(90deg)}  /* un long chemin de fichier dans un travail ne fait plus déborder la page (28/10) */
+.ag-l small{white-space:nowrap;flex:none}
+@media(max-width:899px){.ag-l{flex-wrap:wrap}.ag-l small{flex-basis:100%;margin-left:18px;text-align:left;white-space:normal}}
+.bloc-tete a:not(.noir-btn){padding:10px 0}
+/* téléphone : en-tête réduit à l'essentiel, « Maintenant » juste sous le bonjour */
+.seul-tel{display:none}
+@media(max-width:899px){
+  .seul-tel{display:flex}
+  .seul-ordi,.tete .ordi{display:none!important}
+  .tete{flex-wrap:nowrap}
+  .tete .avatar{display:none}
+  .rond,.avatar{width:42px;height:42px}
+}
+@media(max-width:379px){.tete{gap:6px}.tete .rond{width:40px;height:40px}.tete .rond svg{width:18px;height:18px}}
+
+/* Coulisses (P14) : 3 onglets en haut d'Agents, Serveur et Jetons */
+.coul-tabs{display:flex;gap:4px;padding:4px;border-radius:16px;background:color-mix(in srgb,var(--blanc) 55%,transparent);border:1px solid var(--trait);margin-bottom:18px;width:fit-content;max-width:100%}
+.coul-tabs a{position:relative;display:flex;align-items:center;gap:7px;min-height:40px;padding:0 16px;border-radius:12px;text-decoration:none;font-size:14.5px;color:var(--gris)}
+.coul-tabs a[aria-current="page"]{background:var(--noir);color:#fff}.coul-tabs a[aria-current="page"] svg{color:var(--citron)}
+.coul-tabs .pastille{margin-left:2px}
+@media(max-width:899px){.coul-tabs{width:100%}.coul-tabs a{flex:1;justify-content:center;padding:0 8px}}
+/* pastilles (28/10) : un chiffre sur la page qui demande ton attention */
+.pastille{font-style:normal;font-size:11px;font-weight:600;line-height:18px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;text-align:center;color:#fff;background:#C2410C;flex:none}
+.pastille.ambre{background:#B7791F}.pastille.bleu{background:#2E6FD1}
+.bas a{position:relative}
+.bas .pastille{position:absolute;top:2px;left:calc(50% + 4px);box-shadow:0 0 0 2px var(--fond)}
+.places .place .pastille{margin-left:auto}
+/* ====== ORDINATEUR (28/10, demande de l'utilisateur : « une vraie version ordinateur, pas le téléphone étiré ») ======
+   Comme un logiciel Mac : menu de côté fixe (réductible), en-tête fixe en haut avec le nom de la page, la recherche
+   et les actions ; le contenu défile seul entre les deux. Rien ne change sur téléphone (< 900 px) ni dans le panneau. */
+.cote-app,.tete-titre,.tete kbd,.ch-lib{display:none}
+kbd{font-family:var(--police);font-size:11px;font-weight:500;color:var(--gris);border:1px solid var(--trait);background:var(--blanc);border-radius:6px;padding:1px 6px;line-height:16px}
+@media(min-width:900px){
+  html:not(.panneau){--cote:236px;--tete-h:64px;--ch-l:clamp(220px,22vw,320px)}
+  html.ca-replie:not(.panneau){--cote:72px}
+  /* menu de côté */
+  html:not(.panneau) .cote-app{display:flex;flex-direction:column;gap:4px;position:fixed;left:0;top:0;bottom:0;width:var(--cote);z-index:30;padding:14px 12px 14px;
+    background:color-mix(in srgb,var(--blanc) 42%,var(--fond));border-right:1px solid var(--trait);overflow:hidden auto}
+  .ca-haut{display:flex;align-items:center;gap:6px;height:36px;margin:0 0 12px}
+  .ca-marque{display:flex;align-items:center;gap:10px;text-decoration:none;min-width:0;flex:1;padding:0 6px}
+  .ca-marque svg{flex:none}
+  .ca-t{display:flex;flex-direction:column;line-height:1.15;min-width:0}.ca-t b{font-weight:500;font-size:16px}
+  .ca-t small{font-size:11px;color:var(--gris);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ca-replier{flex:none;width:34px;height:34px;border:0;background:none;border-radius:10px;display:grid;place-items:center;color:var(--gris);padding:0}
+  .ca-replier:hover,.ca-l:hover,.ca-noter:hover kbd{background:color-mix(in srgb,var(--encre) 7%,transparent)}
+  .ca-replier:hover{color:var(--encre)}
+  .ca-noter{display:flex;align-items:center;gap:10px;height:42px;border:0;border-radius:12px;background:var(--noir);color:#fff;padding:0 12px;font-size:14.5px;font-weight:500;margin-bottom:14px;box-shadow:0 6px 16px rgba(0,0,0,.14)}
+  .ca-noter svg{stroke:var(--citron);flex:none}.ca-noter kbd{margin-left:auto;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.18);color:#D9D8D4}
+  .ca-noter:hover{filter:brightness(1.15)}
+  .ca-nav{display:flex;flex-direction:column;gap:2px}
+  .ca-l{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:12px;text-decoration:none;font-size:14.5px;color:var(--encre)}
+  .ca-l svg{flex:none;color:var(--gris)}
+  .ca-l kbd{margin-left:auto;opacity:0;border:0;background:none;transition:opacity .12s}.ca-l:hover kbd{opacity:1}
+  .ca-l{position:relative}.ca-l .pastille{margin-left:auto}.ca-l .pastille + span + kbd,.ca-l:has(.pastille) kbd{display:none}
+  .ca-l .pastille{order:3}
+  .ca-l[aria-current="page"] .pastille{box-shadow:0 0 0 1.5px rgba(255,255,255,.35)}
+  .ca-l[aria-current="page"]{background:var(--noir);color:#fff;font-weight:500}.ca-l[aria-current="page"] svg{color:var(--citron)}
+  .ca-l[aria-current="page"] kbd{color:#B8B6B2}
+  .ca-bas{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px 4px 0;border-top:1px solid var(--trait)}
+  .ca-bas .avatar{width:36px;height:36px;font-size:14px;flex:none}
+  .ca-moi{display:flex;flex-direction:column;line-height:1.2;min-width:0}.ca-moi b{font-weight:500;font-size:14px}.ca-moi small{font-size:11.5px;color:var(--gris);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* menu réduit : les icônes seules (le nom au survol) */
+  html.ca-replie .ca-t,html.ca-replie .ca-l span,html.ca-replie .ca-l kbd,html.ca-replie .ca-noter span,html.ca-replie .ca-noter kbd,html.ca-replie .ca-moi{display:none}
+  html.ca-replie .ca-haut{flex-direction:column;height:auto;gap:8px}
+  html.ca-replie .ca-marque{justify-content:center;padding:6px 0 0}
+  html.ca-replie .ca-l,html.ca-replie .ca-noter{justify-content:center;padding:0}
+  html.ca-replie .ca-bas{justify-content:center}
+  html.ca-replie .ca-l .pastille{position:absolute;top:2px;left:calc(50% + 3px);margin:0;box-shadow:0 0 0 2px var(--fond)}
+  /* en-tête fixe */
+  html:not(.panneau) .tete{position:fixed;top:0;left:var(--cote);right:0;height:var(--tete-h);margin:0;padding:0 18px 0 40px;flex-wrap:nowrap;gap:4px;z-index:25;
+    border-bottom:1px solid var(--trait);background:color-mix(in srgb,var(--fond) 90%,transparent)}
+  html:not(.panneau) .tete .marque,html:not(.panneau) .tete .pilules,html:not(.panneau) .tete .avatar,html:not(.panneau) #btn-plus,html:not(.panneau) #btn-idee-tete{display:none}
+  html:not(.panneau) .tete-titre{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:500;min-width:0;white-space:nowrap}
+  .tete-titre svg{color:var(--gris);flex:none}
+  html:not(.panneau) .tete .rond.verre{width:40px;height:40px;border-radius:12px;background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--gris)}
+  html:not(.panneau) .tete .rond.verre:hover{background:color-mix(in srgb,var(--encre) 7%,transparent);color:var(--encre)}
+  html:not(.panneau) .tete .rond svg{width:18px;height:18px}
+  html:not(.panneau) .tete #btn-chercher{width:var(--ch-l);display:flex;align-items:center;gap:10px;justify-content:flex-start;padding:0 8px 0 14px;margin-right:8px;
+    border:1px solid var(--trait);background:var(--blanc);color:var(--gris);font-size:14px;border-radius:12px}
+  html:not(.panneau) .tete #btn-chercher:hover{border-color:var(--neutre);background:var(--blanc)}
+  html:not(.panneau) .tete .ch-lib{display:inline}html:not(.panneau) .tete kbd{display:inline;margin-left:auto}
+  /* le contenu, entre le menu et l'en-tête */
+  html:not(.panneau) .wrap{max-width:none;margin:0 0 0 var(--cote);padding:calc(var(--tete-h) + 30px) 40px 80px}
+  html:not(.panneau) #vue{max-width:1320px;margin:0 auto}
+  html:not(.panneau) h1,html:not(.panneau) .sous{font-size:34px}
+  html:not(.panneau) .toast{top:calc(var(--tete-h) + 12px);left:calc(50% + var(--cote) / 2)}
+  html:not(.panneau) .annuler{left:calc(50% + var(--cote) / 2)}
+  /* un outil ouvert dans le Cockpit garde le menu de côté */
+  html:not(.panneau) .ot-visu{left:var(--cote)}
+  /* fenêtres : le voile laisse le menu visible, la fenêtre se centre dans le contenu ; barre du haut plus fine */
+  html:not(.panneau) .voile{left:var(--cote)}
+  html:not(.panneau) .fe-barre{min-height:48px}
+  html:not(.panneau) .fe-x{width:34px;height:34px;top:7px;right:8px}
+  html:not(.panneau) .fe-x:hover{border-color:var(--neutre)}
+  /* une fiche : panneau à droite sur toute la hauteur, la page reste visible à gauche */
+  html:not(.panneau) .voile:has(.feuille.tiroir){justify-content:flex-end;align-items:stretch;background:rgba(20,20,20,.16);-webkit-backdrop-filter:none;backdrop-filter:none}
+  html:not(.panneau) .feuille.tiroir{width:min(620px,100%);max-width:620px;height:100%;max-height:none;border-radius:0;border-left:1px solid var(--trait);box-shadow:-24px 0 60px rgba(0,0,0,.16);animation:ck-tiroir .18s ease-out}
+  html:not(.panneau) .feuille.tiroir .fe-barre{border-radius:0}
+  @keyframes ck-tiroir{from{transform:translateX(48px);opacity:.5}}
+  .feuille{scrollbar-width:thin}
+  /* piste A (validée, propositions/pc/ravalement-pc-2.png) : cartes plates à trait fin, menu sans pavé noir,
+     le titre de la page seulement dans la barre du haut. Téléphone inchangé. */
+  html:not(.panneau) #vue .verre,html:not(.panneau) #vue .bloc{-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;border:1px solid color-mix(in srgb,var(--encre) 9%,transparent);border-radius:16px;background:var(--blanc)}
+  html.sombre:not(.panneau) #vue .verre,html.sombre:not(.panneau) #vue .bloc{border-color:rgba(255,255,255,.07)}
+  html:not(.panneau) .ca-l[aria-current="page"]{background:color-mix(in srgb,var(--encre) 7%,transparent);color:var(--encre)}
+  html:not(.panneau) .ca-l[aria-current="page"] svg{color:var(--encre)}
+  html:not(.panneau) .ca-l[aria-current="page"] kbd{color:var(--gris)}
+  html:not(.panneau) .ca-l[aria-current="page"] .pastille{box-shadow:none}
+  html:not(.panneau) .ca-noter{background:none;color:var(--encre);border:1px solid var(--trait);box-shadow:none}
+  html:not(.panneau) .ca-noter svg{stroke:var(--encre)}
+  html:not(.panneau) .ca-noter kbd{background:var(--blanc);border-color:var(--trait);color:var(--gris)}
+  html:not(.panneau) .ca-noter:hover{filter:none;background:color-mix(in srgb,var(--encre) 5%,transparent)}
+  html:not(.panneau)[data-vue="projet"] .pj-titre,html:not(.panneau)[data-vue="agents"] .ag-titre,html:not(.panneau)[data-vue="serveur"] .srv-entete > div:first-child{display:none}
+  html:not(.panneau) .pj-lancer,html:not(.panneau) .pj-chiffres{border-radius:16px;box-shadow:none}
+  html:not(.panneau) .pj-lancer{margin-top:0}
+  html:not(.panneau) .pj .pj-bloc{border-radius:16px}
+  html:not(.panneau) .pj{max-width:none}
+  html:not(.panneau) .pj-cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start}
+  html:not(.panneau) .pj-c1,html:not(.panneau) .pj-c2{display:flex;flex-direction:column;min-width:0}
+  html:not(.panneau) .pj-c2 > .pj-zone:first-child{margin-top:4px}
+  html:not(.panneau) .bot{border-radius:16px}
+  html:not(.panneau) .bot .etat-bot{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  html:not(.panneau) .bot .h > span:last-child{min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+  html:not(.panneau) .pj-chiffres button{border-radius:12px}
+  html:not(.panneau)[data-vue="agents"] .deux{flex-direction:column;align-items:stretch}
+  html:not(.panneau)[data-vue="agents"] .deux > .cote{order:-1;flex:none}
+  /* 04/11 (audit) : bots et travaux sur 2 colonnes, les lignes ne s'étirent plus sur toute la largeur */
+  html:not(.panneau) .bots-l,html:not(.panneau) .ag-liste{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
+  html:not(.panneau) .bots-l > .bot-l:nth-child(2)::before{display:none}
+}
+@media(min-width:1200px){html:not(.panneau) .bots{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}
+/* hors ordinateur, les colonnes de Projets s'effacent : même ordre qu'avant sur téléphone */
+@media(max-width:899px){.pj-cols,.pj-c1,.pj-c2{display:contents}}
+html.panneau .pj-cols,html.panneau .pj-c1,html.panneau .pj-c2{display:contents}
+/* écran moyen : la recherche se réduit à sa loupe (le titre d'une conversation Claude a la place) */
+@media(min-width:900px) and (max-width:1299px){
+  html:not(.panneau){--ch-l:40px}
+  html:not(.panneau) .tete #btn-chercher{padding:0;justify-content:center;border-color:transparent;background:none;color:var(--gris)}
+  html:not(.panneau) .tete #btn-chercher:hover{background:color-mix(in srgb,var(--encre) 7%,transparent);color:var(--encre)}
+  html:not(.panneau) .tete .ch-lib,html:not(.panneau) .tete kbd{display:none}
+}
+@media(min-width:900px) and (max-width:1199px){
+  html:not(.panneau){--cote:72px}
+  html:not(.panneau) .ca-t,html:not(.panneau) .ca-l span,html:not(.panneau) .ca-l kbd,html:not(.panneau) .ca-noter span,html:not(.panneau) .ca-noter kbd,html:not(.panneau) .ca-moi,html:not(.panneau) .ca-replier{display:none}
+  html:not(.panneau) .ca-marque{justify-content:center;padding:0}
+  html:not(.panneau) .ca-l,html:not(.panneau) .ca-noter{justify-content:center;padding:0}
+  html:not(.panneau) .ca-bas{justify-content:center}
+  html:not(.panneau) .wrap{padding-left:28px;padding-right:28px}
+  html:not(.panneau) .ca-l .pastille{position:absolute;top:2px;left:calc(50% + 3px);margin:0;box-shadow:0 0 0 2px var(--fond)}
+  html:not(.panneau) .tete{padding-left:28px}
+}
+:focus-visible{outline:2px solid var(--encre);outline-offset:2px}
+.marque-logo{flex:none;display:block;border-radius:22%}
+</style>
+<link rel="stylesheet" href="sombre.css?v=18">
+<script>
+/* Thème : suit l'appareil tant qu'on n'a rien choisi ; le bouton lune bascule clair ↔ sombre en un toucher (choix gardé sur cet appareil) */
+(function(){
+  var mq=matchMedia('(prefers-color-scheme: dark)');
+  function choix(){try{return localStorage.getItem('ck-theme')||'auto'}catch(e){return 'auto'}}
+  window.ckAppliquerTheme=function(){
+    var c=choix(), sombre=c==='sombre'||(c==='auto'&&mq.matches);
+    document.documentElement.classList.toggle('sombre',sombre);
+    var m=document.querySelector('meta[name=theme-color]'); if(m) m.content=sombre?'#111113':'#EEEEEC';
+    var b=document.getElementById('btn-theme'); if(b){var t=sombre?'Passer en thème clair':'Passer en thème sombre'; b.title=t; b.setAttribute('aria-label',t); b.dataset.choix=c;}
+  };
+  window.ckChangerTheme=function(){
+    var c=document.documentElement.classList.contains('sombre')?'clair':'sombre';  // toujours un changement visible, en un toucher
+    try{localStorage.setItem('ck-theme',c)}catch(e){}
+    ckAppliquerTheme();
+  };
+  try{if(localStorage.getItem('ck-cote')==='replie')document.documentElement.classList.add('ca-replie')}catch(e){}
+  if(/iPhone|iPad|iPod/.test(navigator.userAgent))document.documentElement.classList.add('ios');  // barre ⌃ ⌄ ✓ d'iOS au-dessus du clavier (29/10)
+  mq.addEventListener&&mq.addEventListener('change',ckAppliquerTheme);
+  ckAppliquerTheme();
+  document.addEventListener('DOMContentLoaded',ckAppliquerTheme);
+})();
+</script>
+<script>/* ?panneau : le Cockpit réduit à une conversation Claude (sans menu, ni barre du haut, ni barre du bas) */
+if(new URLSearchParams(location.search).has("panneau")) document.documentElement.classList.add("panneau");
+/* 29/11 (maquette I) : ?fenetre = le Cockpit affiché dans une des « Plusieurs fenêtres » (fenetres.js) ; il s'appuie sur le mode
+   panneau. ?fenetre=liste : la liste des conversations, avec le retour vers elle. */
+{ const f = new URLSearchParams(location.search).get("fenetre");
+  if(f !== null){ document.documentElement.classList.add("fenetre"); if(f === "liste") document.documentElement.classList.add("fenetre-liste", "panneau-tete"); } }
+/* « &tete=1 » : l'en-tête de la conversation reste visible en mode panneau */
+if(new URLSearchParams(location.search).has("tete")) document.documentElement.classList.add("panneau-tete");</script>
+</head>
+<body>
+<aside class="cote-app" id="cote-app" aria-label="Menu du Cockpit">
+  <div class="ca-haut">
+    <a class="ca-marque" href="#claude" aria-label="Claude"><img class="marque-logo" src="favicon.svg?v=3" width="28" height="28" alt=""><span class="ca-t"><b>Cockpit</b><small id="maj-cote"></small></span></a>
+    <button class="ca-replier" id="btn-replier" type="button" title="Réduire le menu" aria-label="Réduire le menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button>
+  </div>
+  <nav class="ca-nav" id="nav-cote" aria-label="Sections"></nav>
+  <div class="ca-bas"><div class="avatar" role="img" aria-label="__PRENOM__">__INITIALE__</div><span class="ca-moi"><b>__PRENOM__</b><small>Ton serveur</small></span></div>
+</aside>
+<div class="wrap">
+  <header class="tete">
+    <a class="marque" href="#claude" aria-label="Claude"><img class="marque-logo" src="favicon.svg?v=3" width="30" height="30" alt=""><span class="marque-t">Cockpit<small class="maj" id="maj"></small></span></a>
+    <nav class="pilules" aria-label="Sections" id="pilules"></nav>
+    <div class="tete-titre ordi" id="tete-titre"></div>
+    <div class="espace"></div>
+    <button class="rond verre" id="btn-chercher" title="Chercher partout (⌘K)" aria-label="Chercher partout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><span class="ordi ch-lib">Chercher partout</span><kbd class="ordi">⌘K</kbd></button>
+    <button class="rond verre" id="btn-actu" title="Remettre à jour" aria-label="Remettre à jour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19.4 12.6a7.5 7.5 0 1 1-2.1-6.1"/><path d="M19.6 4.4v4.3h-4.3"/></svg></button>
+    <button class="rond verre" id="btn-theme" onclick="ckChangerTheme()" aria-label="Passer en thème sombre"><svg class="lune" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg><svg class="soleil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></button>
+    <div class="avatar" role="img" aria-label="__PRENOM__">__INITIALE__</div>
+  </header>
+  <main id="vue"><div class="charge" role="status"><i class="sphere" aria-hidden="true"></i><span><b>Chargement</b><small>Ton Cockpit arrive</small></span></div></main>
+</div>
+<nav class="bas verre" id="bas" aria-label="Sections"></nav>
+<button class="plus" id="btn-idee" aria-label="Nouvelle conversation avec Claude" title="Nouvelle conversation"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg></button>
+<div class="voile" id="voile" hidden><div class="feuille" id="feuille" role="dialog" aria-modal="true"></div></div>
+<div class="paysage" aria-hidden="true"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><b>Tourne ton téléphone</b><span>Le Cockpit s'utilise en hauteur.</span></div>
+<div class="toast" id="toast" role="status"></div>
+<div class="annuler" id="annuler" role="status" hidden><span id="annuler-t"></span><button type="button" id="annuler-b">Annuler</button><button type="button" id="annuler-ok" aria-label="C'est bon, fermer" title="C'est bon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button><i id="annuler-barre"></i></div>
+<div class="tirer" id="tirer" aria-hidden="true" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19.4 12.6a7.5 7.5 0 1 1-2.1-6.1"/><path d="M19.6 4.4v4.3h-4.3"/></svg></div>
+
+<script>
+// Le Cockpit allégé : 3 pages (Claude, Serveur, Jetons). Les pages s'enregistrent elles-mêmes (claude.js, serveur.js, jetons.js).
+const PRENOM = "__PRENOM__";  // remplacé par le serveur (COCKPIT_PRENOM)
+// Adresses directes (#claude:<id>, #serveur, #jetons) : elles ouvrent les écrans du Cockpit.
+const EN_ATTENTE = {};  // ce qu'un module doit ouvrir une fois chargé
+function lireAdresse(){
+  const h = decodeURIComponent(location.hash.slice(1));
+  if(/^claude:/.test(h)){ EN_ATTENTE.claude = h.split(":")[1]; return "claude"; }
+  return {vps: "serveur", comptes: "jetons", "": "claude"}[h] || h;
+}
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const VUES = [
+  ["claude", "Claude", '<path d="M12 3.5c.6 4.4 3.6 7.4 8 8-4.4.6-7.4 3.6-8 8-.6-4.4-3.6-7.4-8-8 4.4-.6 7.4-3.6 8-8z"/>'],
+  ["serveur", "Serveur", '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>'],
+  ["jetons", "Jetons", '<path d="M4 19h16M7 16v-5M12 16V6M17 16v-8"/>'],
+];
+const BAS = ["claude", "serveur", "jetons"];  // barre du bas du téléphone
+const COTE = BAS;                             // menu de côté de l'ordinateur (⌘1 à ⌘3)
+let VUE = (() => { const v = lireAdresse(); return VUES.some(x => x[0] === v) ? v : "claude"; })();
+// les sections construites à part (claude.js, serveur.js, jetons.js) s'enregistrent ici : {rendre() → html, brancher()}
+const MODULES = {};
+window.CK = {
+  PRENOM: PRENOM.startsWith("__") ? "" : PRENOM,
+  garder: (n, o) => garder(n, o), relire: n => relire(n), get EN_LIGNE(){ return EN_LIGNE; },
+  enregistrer(nom, mod){ MODULES[nom] = mod; if(VUE === nom) rendre(); },
+  get DATA(){ return DATA; }, EN_ATTENTE,
+  $: s => document.querySelector(s), esc: s => esc(s), svg: (...a) => svg(...a), get IC(){ return IC; }, toast: t => toast(t), poster: (u, c) => poster(u, c), annulable: (t, f) => annulable(t, f),
+  ouvrirFeuille: (h, k) => ouvrirFeuille(h, k), fermerFeuille: () => fermerFeuille(), allerVers: h => allerVers(h), depuis: t => depuis(t), rendre: () => rendre(), charger: () => charger(),
+  texteBrut: t => texteBrut(t), md: t => md(t), IC_AJOUT: ic => Object.assign(IC, ic),
+};
+let DATA = null, EN_LIGNE = true, CHARGE = false, PARTIEL = false, SIGNATURE = "";
+// un redémarrage de cockpit-web coupe le serveur quelques secondes (502). Si l'appareil a du réseau, ce n'est pas « hors ligne » :
+// « mise à jour du Cockpit… » et nouvel essai toutes les 3 s pendant 1 min ; « hors ligne » seulement ensuite
+let PANNE_DEPUIS = 0, PANNE_ESSAI = 0, REDEMARRE = false;
+// ouverture instantanée : les dernières données reçues restent sur l'appareil ; à l'ouverture elles s'affichent tout de suite,
+// puis la version du serveur les remplace en douce. Hors ligne, on garde ce qu'on a (« hors ligne »).
+const MEMOIRE = "ck-donnees-v1";
+async function garder(nom, obj){ try{ const c = await caches.open(MEMOIRE); await c.put(new Request("./__ck/" + nom), new Response(JSON.stringify(obj))); }catch(e){} }
+async function relire(nom){ try{ const c = await caches.open(MEMOIRE), r = await c.match(new Request("./__ck/" + nom)); return r ? await r.json() : null; }catch(e){ return null; } }
+function toast(t){ const e = $("#toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", 2600); }
+const depuis = t => { const s = Date.now() / 1000 - t; return s < 90 ? "à l'instant" : s < 3600 ? `il y a ${Math.round(s / 60)} min` : s < 86400 ? `il y a ${Math.round(s / 3600)} h` : `il y a ${Math.round(s / 86400)} j`; };
+
+/* ---------- données (data.json : collecte.py, toutes les 5 min) ---------- */
+async function charger(){
+  CHARGE = true; if(DATA) ecrireMaj(majCourt());
+  let rate = false;
+  const d = await fetch("data.json", {cache: "no-cache"}).then(r => { if(!r.ok) throw 0; return r.json(); }).catch(() => { rate = true; return DATA; });
+  CHARGE = false;
+  const reseau = navigator.onLine !== false;
+  if(rate && reseau){ if(!PANNE_DEPUIS) PANNE_DEPUIS = Date.now(); } else PANNE_DEPUIS = 0;
+  const patiente = !!PANNE_DEPUIS && Date.now() - PANNE_DEPUIS < 60000;  // moins d'1 min de panne : on réessaie toutes les 3 s
+  REDEMARRE = patiente && rate;
+  EN_LIGNE = reseau && (!rate || REDEMARRE);
+  clearTimeout(PANNE_ESSAI); if(patiente) PANNE_ESSAI = setTimeout(charger, 3000);
+  // la page n'est redessinée que si les données ont changé (sinon un volet ouvert se refermerait)
+  const sig = JSON.stringify(d && {...d, genere: 0});
+  const pareil = sig === SIGNATURE && $("#vue").dataset.vue === VUE; SIGNATURE = sig;
+  DATA = d || DATA;
+  if(!rate && DATA) garder("base", {DATA});
+  if(pareil){ if(DATA) ecrireMaj(majCourt()); majPastilles(); return; }
+  rendreFond();
+  majPastilles();
+}
+// redessin venu des minuteurs : jamais pendant une saisie (le clavier se fermerait) ni sur un écran qui se met à jour seul
+function rendreFond(){
+  const a = document.activeElement, mod = MODULES[VUE];
+  if($("#vue").dataset.vue === VUE && ((a && $("#vue").contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) || (mod && mod.autonome))){ if(DATA) ecrireMaj(majCourt()); return; }
+  rendre();
+}
+async function poster(url, corps){
+  const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(corps)});
+  return {code: r.status, ...(await r.json().catch(() => ({})))};
+}
+
+/* ---------- icônes ---------- */
+const IC = {
+  mallette: '<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7M3 12.5h18"/>',
+  coeur: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>',
+  dossier: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="M8 13h8"/>',
+  maison: '<path d="M4 11 12 4l8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z"/>',
+  micro: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>',
+  lune: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  horloge: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  assiette: '<circle cx="12" cy="12" r="5.5"/><path d="M3 4v6a2 2 0 0 0 2 2v8M5 4v4M21 4c-1.5 0-2.5 2-2.5 5s1 3 2.5 3v8"/>',
+  jauge: '<path d="M4.5 16a7.5 7.5 0 1 1 15 0"/><path d="m12 15.5 4-4.5"/><circle cx="12" cy="15.8" r="1.4"/>',
+  pinceau: '<path d="M14 4.5 19.5 10 11 18.5 5.5 13z"/><path d="M5.5 13 4 20l7-1.5"/>',
+  robot: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9.5 13h.01M14.5 13h.01M9.5 16.5h5"/>',
+  portefeuille: '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="4" y="8" width="16" height="11" rx="2.5"/><path d="M16 13.5h.01"/>',
+  calendrier: '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M4 10.5h16"/>',
+  video: '<rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3"/>',
+  courbe: '<path d="M4 19V5M4 19h16"/><path d="m7.5 14.5 3.5-4 3 2.5 5-6"/>',
+  livre: '<path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13"/>',
+  etincelle: '<path d="M12 3.5c.6 4.4 3.6 7.4 8 8-4.4.6-7.4 3.6-8 8-.6-4.4-3.6-7.4-8-8 4.4-.6 7.4-3.6 8-8z"/>',
+  voiture: '<path d="M5 16.5V12l2-5h10l2 5v4.5"/><rect x="3.5" y="12" width="17" height="5" rx="1.5"/><path d="M7 19.5v-2.5M17 19.5v-2.5"/>',
+  panier: '<path d="M4 5h2l2.2 10.5h9.6L20 8H7"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="16.5" cy="19" r="1.3"/>',
+  telephone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  enveloppe: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m4 7 8 6 8-6"/>',
+  ordinateur: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2.5 19h19"/>',
+  nuage: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 10a4.2 4.2 0 0 1-.5 8.5z"/>',
+  signet: '<path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/>',
+  lecture: '<circle cx="12" cy="12" r="8.5"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/>',
+  bulle: '<path d="M4.5 18.5 6 15a7.5 7.5 0 1 1 3 2.8z"/>',
+  montre: '<circle cx="12" cy="12" r="5.5"/><path d="M12 9.5V12l1.5 1M9 6.5 9.5 3h5l.5 3.5M9 17.5l.5 3.5h5l.5-3.5"/>',
+  etoile: '<path d="m12 3.5 2.5 5.3 5.7.7-4.2 4 1 5.7L12 16.4l-5 2.8 1-5.7-4.2-4 5.7-.7z"/>',
+  archive: '<rect x="3.5" y="4.5" width="17" height="4.5" rx="1.2"/><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M10 13h4"/>',
+  cible: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>',
+  lecture2: '<path d="m8 5.5 11 6.5-11 6.5z"/>',
+  boucle: '<path d="M4.5 12a7.5 7.5 0 0 1 13-5.1M19.5 12a7.5 7.5 0 0 1-13 5.1"/><path d="M17.8 3.5v3.7h-3.7M6.2 20.5v-3.7h3.7"/>',
+  file: '<path d="M4 6.5h11M4 12h11M4 17.5h7"/><path d="m17 14 3 3.5-3 3.5"/>',
+  pause: '<rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/>',
+  coche: '<circle cx="12" cy="12" r="8.5"/><path d="m8 12.3 2.8 2.8L16.2 9.5"/>',
+  croix: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  cloche: '<path d="M6.6 10.4a5.4 5.4 0 0 1 10.8 0c0 4 1.4 5.6 1.4 5.6H5.2s1.4-1.6 1.4-5.6Z"/><path d="M10.1 19.2a2.1 2.1 0 0 0 3.8 0"/>',
+};
+const chargeur = (titre = "Chargement", etape = "") => `<div class="charge" role="status"><i class="sphere" aria-hidden="true"></i><span><b>${titre}</b>${etape ? `<small>${etape}</small>` : ""}</span></div>`;
+// une seule boucle anime toutes les sphères visibles, arrêtée dès qu'il n'y en a plus ou que l'app est cachée
+// 12 images/s, définition ×2 et pause après 30 s sans geste (souris, clavier, toucher) : la sphère ne coûte presque rien
+(() => {
+  const N = 260, pts = [], PAUSE = 30000;
+  for(let i = 0; i < N; i++){ const y = 1 - 2 * (i + .5) / N, r = Math.sqrt(1 - y * y), a = i * 2.39996; pts.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
+  let encours = false, avant = 0, geste = Date.now();
+  function boucle(t){
+    const els = [...document.querySelectorAll("i.sphere")].filter(el => el.offsetParent);
+    if(!els.length || document.hidden){ encours = false; return; }
+    const calme = Date.now() - geste > PAUSE;
+    if(calme) encours = false; else requestAnimationFrame(boucle);
+    if(!calme && t - avant < 83) return; avant = t;
+    // au calme, on dessine seulement les sphères qui viennent d'apparaître (une image fixe), les autres gardent la leur
+    const cibles = calme ? els.filter(el => !el.firstChild) : els;
+    const ang = t / 2400, c = Math.cos(ang), s = Math.sin(ang), ci = Math.cos(.38), si = Math.sin(.38);
+    for(const el of cibles){
+      let cv = el.firstChild; if(!cv){ cv = document.createElement("canvas"); el.appendChild(cv); }
+      const px = Math.round((el.clientWidth || 30) * Math.min(2, devicePixelRatio || 1));
+      if(cv.width !== px){ cv.width = cv.height = px; cv.dataset.c = ""; }
+      const g = cv.getContext("2d"), m = px / 2, R = px * .45, rp = px / 52;
+      g.clearRect(0, 0, px, px); g.fillStyle = cv.dataset.c || (cv.dataset.c = getComputedStyle(el).getPropertyValue("--sphere-c").trim() || "#2E6FD1");
+      for(const [x, y, z] of pts){
+        const x1 = x * c + z * s, z1 = z * c - x * s, y2 = y * ci - z1 * si, p = (y * si + z1 * ci + 1) / 2;
+        // le « nuage » qui passe  : deux vagues lentes qui traversent la face visible, les points y pâlissent et rapetissent
+        const v = Math.sin(2.4 * (x1 * .8 + y2 * .6) - t / 420) + .7 * Math.sin(3.3 * (y2 * .7 - x1 * .7) + t / 610), n = Math.min(1, Math.max(0, (v + 1.2) / 2.6));
+        g.globalAlpha = (.1 + .9 * p * p) * (.25 + .75 * n); g.beginPath(); g.arc(m + x1 * R, m + y2 * R, rp * (.45 + .65 * p) * (.45 + .75 * n), 0, 6.2832); g.fill();
+      }
+    }
+  }
+  const lancer = () => { if(!encours && !document.hidden && document.querySelector("i.sphere")){ encours = true; requestAnimationFrame(boucle); } };
+  new MutationObserver(lancer).observe(document.documentElement, {childList: true, subtree: true});
+  document.addEventListener("visibilitychange", lancer);
+  ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "scroll"].forEach(ev =>
+    addEventListener(ev, () => { geste = Date.now(); lancer(); }, {passive: true, capture: true}));
+  // le thème change : on relit la couleur
+  new MutationObserver(() => document.querySelectorAll("i.sphere canvas").forEach(cv => cv.dataset.c = "")).observe(document.documentElement, {attributes: true, attributeFilter: ["class"]});
+})();
+const svg = (nom, taille = 22, couleur = "currentColor", epais = 1.7) => `<svg width="${taille}" height="${taille}" viewBox="0 0 24 24" fill="none" stroke="${couleur}" stroke-width="${epais}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[nom] || IC.cible}</svg>`;
+
+/* ---------- vues ---------- */
+function rendre(){
+  $("#pilules").innerHTML = BAS.map(k => VUES.find(v => v[0] === k)).map(([k, l, ic]) => `<a class="pilule ${VUE === k ? "" : "verre"}" href="#${k}" ${VUE === k ? 'aria-current="page"' : ""}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">${ic}</svg>${l}</a>`).join("");
+  $("#bas").innerHTML = BAS.map(k => VUES.find(v => v[0] === k)).map(([k, l, ic]) => `<a href="#${k}" ${VUE === k ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">${ic}</svg>${l}</a>`).join("");
+  // ordinateur : menu de côté (raccourcis ⌘1 à ⌘3) et nom de la page dans l'en-tête fixe
+  $("#nav-cote").innerHTML = COTE.map(k => VUES.find(v => v[0] === k)).map(([k, l, ic], i) => `<a class="ca-l" href="#${k}" title="${l} (⌘${i + 1})" ${VUE === k ? 'aria-current="page"' : ""}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">${ic}</svg><span>${l}</span><kbd>⌘${i + 1}</kbd></a>`).join("");
+  const vc = VUES.find(v => v[0] === VUE);
+  $("#tete-titre").innerHTML = vc ? `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">${vc[2]}</svg><span>${vc[1]}</span>` : "";
+  document.documentElement.dataset.vue = VUE;
+  ecrireMaj(DATA ? majCourt() : "");
+  const mod = MODULES[VUE];
+  // les volets (<details>) ouverts restent ouverts quand la même page est redessinée
+  const cleVolet = (d, i) => d.id || d.className || d.querySelector("summary")?.textContent.trim().slice(0, 40) || "v" + i;
+  const ouverts = $("#vue").dataset.vue === VUE ? new Set([...$("#vue").querySelectorAll("details[open]")].map(cleVolet)) : new Set();
+  $("#vue").innerHTML = mod ? mod.rendre() : chargeur("Chargement", "Un instant");
+  $("#vue").dataset.vue = mod ? VUE : "";
+  if(ouverts.size) $("#vue").querySelectorAll("details").forEach((d, i) => { if(ouverts.has(cleVolet(d, i))) d.open = true; });
+  if(mod && mod.brancher) mod.brancher();
+  majPastilles();
+}
+
+/* ---------- pastilles : une page qui demande ton attention porte un petit chiffre dans le menu ----------
+   rouge = quelque chose t'attend ou est en panne ; ambre = à regarder ; bleu = du nouveau à lire (réponse de Claude) */
+const RANG_TON = {bleu: 1, ambre: 2, rouge: 3};
+function calculerPastilles(){
+  const p = {}, ajoute = (k, n, ton) => { if(!(n > 0)) return; const a = p[k] || (p[k] = {n: 0, ton}); a.n += n; a[ton] = (a[ton] || 0) + n; if(RANG_TON[ton] > RANG_TON[a.ton]) a.ton = ton; };
+  const cl = CK.claudeAttention && CK.claudeAttention();
+  if(cl){ ajoute("claude", cl.attend, "rouge"); ajoute("claude", cl.nouveau, "bleu"); }
+  const m = DATA?.machine;
+  if(m){
+    const disque = m.disque_total ? m.disque_utilise / m.disque_total : 0;
+    ajoute("serveur", (m.echecs || []).length + (m.services || []).filter(s => !s.ok).length + (disque >= .85 ? 1 : 0), "rouge");
+    ajoute("serveur", (m.redemarrage ? 1 : 0) + (m.maj?.securite ? 1 : 0), "ambre");
+  }
+  return p;
+}
+let PASTILLES = {};
+const DIT_TON = {rouge: "t'attend", ambre: "à regarder", bleu: "nouveau"};
+function majPastilles(){
+  try{ PASTILLES = calculerPastilles(); }catch(e){ return; }
+  document.querySelectorAll("#nav-cote a, #bas a").forEach(a => {
+    const k = a.getAttribute("href").slice(1), v = PASTILLES[k];
+    let e = a.querySelector(".pastille");
+    if(!v){ if(e) e.remove(); return; }
+    if(!e){ e = document.createElement("em"); a.querySelector("svg").insertAdjacentElement("afterend", e); }
+    // seulement si ça change (sinon petit tremblement possible sur iPhone)
+    const cl = "pastille " + v.ton, tx = v.n > 9 ? "9+" : String(v.n);
+    if(e.className !== cl) e.className = cl; if(e.textContent !== tx){ e.textContent = tx; e.setAttribute("aria-label", `${v.n} ${DIT_TON[v.ton]}`); }
+  });
+  // la bulle sur l'icône de l'app (écran d'accueil de l'iPhone, Dock du Mac) : ce qui t'attend (rouge) + les réponses de
+  // Claude pas encore lues (bleu) ; sans le « à regarder » (ambre). Le service worker la fait monter app fermée (sw.js).
+  const n = Object.values(PASTILLES).reduce((t, v) => t + (v.rouge || 0) + (v.bleu || 0), 0);
+  if(navigator.setAppBadge && !document.hidden && n !== majPastilles.bulle){ majPastilles.bulle = n;
+    (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+    caches.open("ck-bulle-v1").then(c => c.put(new Request("./__ck/bulle"), new Response(String(n)))).catch(() => {});
+  }
+}
+CK.majPastilles = majPastilles;
+
+// lot 1 (P6) : jamais de technique brute à l'écran (commandes, adresses, chemins) : des mots simples
+function detailHumain(x){
+  let d = texteBrut(x);
+  if(/^(Bash|Commande)\s*:/i.test(d)) return "lance une commande";
+  if(/^(Read|Lit)\s*:/i.test(d)) return "lit un fichier";
+  if(/^(Edit|Write|Modifie|Écrit)\s*:/i.test(d)) return "modifie un fichier";
+  d = d.replace(/https?:\/\/\S+/g, "(lien)").replace(/(?:\/[\w.@-]+){2,}\/?/g, m => m.split("/").filter(Boolean).pop());
+  return d.length > 110 ? d.slice(0, 107).trim() + "…" : d;
+}
+CK.detailHumain = detailHumain;
+
+/* ---------- texte des réponses (markdown) ---------- */
+function enLigne(s){  // texte déjà échappé → gras, italique, code, liens
+  s = s.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  // une adresse nue : sans les ** du gras ni la ponctuation collée à la fin (« …/propositions/** » donnait une page 404, 28/10) ;
+  // une page de ce serveur s'ouvre dans la même fenêtre, une adresse d'ailleurs dans un nouvel onglet
+  s = s.replace(/(^|[^"'>=])(https?:\/\/[^\s<)*]+)/g, (t, av, u) => { const m = u.match(/^(.*?)([.,;:!?»]*)$/), url = m[1];
+    const ici = url.startsWith(location.origin); return `${av}<a href="${url}"${ici ? "" : ' target="_blank" rel="noopener"'}>${url}</a>${m[2]}`; });
+  return s.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<i>$2</i>");
+}
+// 04/11 (audit) : aperçu d'une ligne sans signes de mise en forme (tableaux |---|, **gras**, `code`, titres #, liens [x](u))
+function texteBrut(t){
+  return String(t || "").replace(/```[a-z]*\n?/gi, " ").replace(/^\s*\|?[\s:|-]*-{2,}[\s:|-]*\|?\s*$/gm, " ")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*|__|`|^#{1,6}\s+|^\s*[-*>]\s+/gm, "")
+    .replace(/\s*\|\s*/g, " · ").replace(/·(\s+·)+/g, "·").replace(/^\s*·\s*|\s*·\s*$/gm, "").replace(/\s+/g, " ").trim();
+}
+function md(t){  // markdown des bots, ligne par ligne
+  const lignes = esc(t).split("\n");
+  let html = "", para = [], liste = null, cite = [];
+  const fermer = () => {
+    if(para.length){ html += "<p>" + para.map(enLigne).join("<br>") + "</p>"; para = []; }
+    if(liste){ html += `<${liste.t}>` + liste.items.map(x => "<li>" + enLigne(x) + "</li>").join("") + `</${liste.t}>`; liste = null; }
+    if(cite.length){ html += "<blockquote>" + cite.map(enLigne).join("<br>") + "</blockquote>"; cite = []; }
+  };
+  for(let i = 0; i < lignes.length; i++){
+    const l = lignes[i]; let m;
+    // 01/11 (demande : « apprends à m'afficher des tableaux ») : tableau markdown | a | b | → vrai tableau ; sur téléphone chaque ligne
+    // devient une petite fiche (1re colonne en titre, les autres « En-tête : valeur »), pas de colonnes serrées ni de défilement de côté
+    if(/^\s*\|.*\|\s*$/.test(l) && i + 1 < lignes.length && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lignes[i + 1])){
+      fermer();
+      const cellules = s => s.trim().replace(/^\||\|$/g, "").split("|").map(x => x.trim());
+      const tete = cellules(l); i += 2; const rangs = [];
+      while(i < lignes.length && /^\s*\|.*\|\s*$/.test(lignes[i])) rangs.push(cellules(lignes[i++]));
+      i--;
+      html += `<div class="md-tab${tete.length > 4 ? " fiches" : ""}"><table><thead><tr>${tete.map(c => `<th>${enLigne(c)}</th>`).join("")}</tr></thead><tbody>${rangs.map(r => `<tr>${tete.map((h, k) => `<td data-col="${h.replace(/<[^>]+>/g, "")}">${enLigne(r[k] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+      continue;
+    }
+    if(/^\s*```/.test(l)){ fermer(); const bloc = []; i++; while(i < lignes.length && !/^\s*```/.test(lignes[i])) bloc.push(lignes[i++]); html += `<pre><code>${bloc.join("\n")}</code></pre>`; continue; }
+    if(!l.trim()){ fermer(); continue; }
+    if((m = l.match(/^\s*MEDIA:(\S+)/))){ fermer(); const nom = m[1].split("/").pop(); html += `<span class="pj">${svg(/\.(ogg|oga|opus|mp3|m4a|wav)$/i.test(nom) ? "micro" : "dossier", 14)}${/\.(ogg|oga|opus|mp3|m4a|wav)$/i.test(nom) ? "message vocal" : esc(nom)}</span>`; continue; }
+    if(/^\s*(-{3,}|\*{3,}|_{3,}|━{3,}|─{3,})\s*$/.test(l)){ fermer(); html += "<hr>"; continue; }
+    if((m = l.match(/^\s*#{1,6}\s+(.*)/))){ fermer(); html += `<p><b>${enLigne(m[1])}</b></p>`; continue; }
+    if((m = l.match(/^\s*&gt;\s?(.*)/))){ if(para.length || liste) fermer(); cite.push(m[1]); continue; }
+    if((m = l.match(/^\s*([-•*]|\d+[.)])\s+(.*)/))){ const genre = /\d/.test(m[1]) ? "ol" : "ul"; if(para.length || cite.length || (liste && liste.t !== genre)) fermer(); if(!liste) liste = {t: genre, items: []}; liste.items.push(m[2]); continue; }
+    if(liste && /^\s{2,}\S/.test(l)){ liste.items[liste.items.length - 1] += "<br>" + l.trim(); continue; }
+    if(liste || cite.length) fermer();
+    para.push(l);
+  }
+  fermer(); return html;
+}
+/* ---------- feuilles ---------- */
+// sur écran tactile, on ne met pas le curseur dans un champ (le clavier s'ouvrirait tout seul) : la feuille reçoit le focus
+// chaque fenêtre a en haut une poignée (tirer vers le bas ferme) et un × toujours visibles ; une fenêtre redessinée (une
+// étape cochée…) garde sa position de défilement au lieu de remonter tout en haut
+// sous le nom du Cockpit : « à jour · 3 min » (court, tient sur une ligne même à 360 px)
+function ecrireMaj(t){ $("#maj").textContent = t; $("#maj-cote").textContent = t; }
+function majCourt(){
+  if(REDEMARRE) return "mise à jour du Cockpit…";
+  if(CHARGE) return "mise à jour…";
+  const t = depuis(DATA.genere).replace(/^il y a /, "");
+  if(!EN_LIGNE) return "hors ligne · " + t;
+  if(PARTIEL) return "en partie à jour · " + t;  // une partie des données n'a pas pu être relue (P5, bug de l'audit)
+  return /^(à l'instant|maintenant)/.test(t) ? "à jour" : "à jour · " + t;
+}
+function ouvrirFeuille(html, cle = ""){  // cle : la même fiche redessinée (« cl:compte ») garde sa position
+  const fe = $("#feuille"), deja = !$("#voile").hidden && cle && fe.dataset.cle === cle, haut = deja ? fe.scrollTop : 0;
+  fe.dataset.cle = cle;
+  // ordinateur : une fiche s'ouvre en panneau à droite, comme l'inspecteur d'un logiciel Mac (28/10)
+  fe.classList.toggle("tiroir", /^(ch|su):/.test(cle) || html.includes('class="fiche-tete'));
+  fe.classList.toggle("fe-web", cle.startsWith("web:"));  // un site ouvert dans le Cockpit (liens.js) : grande fenêtre
+  fe.innerHTML = `<div class="fe-barre"><span class="poignee" aria-hidden="true"></span><button class="fe-x" type="button" aria-label="Fermer">${svg("croix", 18, "currentColor", 2)}</button></div>` + html;
+  if($("#voile").hidden && !history.state?.ckFeuille) history.pushState({ckFeuille: 1}, "");
+  const entre = $("#voile").hidden;
+  $("#voile").hidden = false; fe.scrollTop = haut; fe.style.transform = "";
+  fe.querySelector(".fe-x").onclick = fermerFeuille;
+  brancherPoignee(fe);
+  if(entre) animerEntree(fe);
+  if(deja) return;
+  if(matchMedia("(pointer: coarse)").matches){ fe.tabIndex = -1; fe.focus({preventScroll: true}); return; }
+  const f = fe.querySelector("textarea,input,button:not(.fe-x)"); if(f) f.focus({preventScroll: true});
+}
+// 07/11 (vidéo propositions/animations/) : les fenêtres bougent comme sur iPhone. Elles montent du bas et ralentissent
+// en arrivant, puis redescendent un peu plus vite (sortie ≈ 20 % plus courte). Sur ordi, elles grossissent légèrement (le
+// panneau à droite garde son glissement ck-tiroir). Pas de rebond. Rien si l'iPhone est réglé sur « Réduire les animations ».
+const COURBE_FE = "cubic-bezier(.32,.72,0,1)";
+const calme = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const feOrdi = () => innerWidth >= 700 && !document.documentElement.classList.contains("panneau");
+function animerEntree(fe){
+  if(calme()) return;
+  $("#voile").animate([{opacity: 0}, {opacity: 1}], {duration: 240, easing: "ease-out"});
+  if(!feOrdi()) fe.animate([{transform: "translateY(100%)"}, {transform: "translateY(0)"}], {duration: 260, easing: COURBE_FE});
+  else if(!fe.classList.contains("tiroir")) fe.animate([{transform: "scale(.96)", opacity: 0}, {transform: "none", opacity: 1}], {duration: 200, easing: "ease-out"});
+}
+// la sortie se joue sur une copie de la fenêtre : la vraie se ferme tout de suite comme avant (historique, contenu vidé,
+// une autre fenêtre peut s'ouvrir aussitôt), la copie part puis disparaît sans gêner les touchers
+function animerSortie(){
+  const v = $("#voile"), fe = $("#feuille");
+  if(calme() || v.hidden || !fe.firstChild) return;
+  const cv = v.cloneNode(true), cf = cv.querySelector("#feuille");
+  cv.removeAttribute("id"); cf.removeAttribute("id"); cv.setAttribute("aria-hidden", "true"); cv.inert = true; cv.style.pointerEvents = "none";
+  v.after(cv); cf.scrollTop = fe.scrollTop;
+  const de = getComputedStyle(fe).transform, depart = de === "none" ? "translateY(0)" : de, o = {duration: 200, easing: COURBE_FE, fill: "forwards"};
+  const vers = !feOrdi() ? [{transform: depart}, {transform: "translateY(105%)"}]
+    : fe.classList.contains("tiroir") ? [{transform: "none", opacity: 1}, {transform: "translateX(48px)", opacity: 0}]
+    : [{transform: "none", opacity: 1}, {transform: "scale(.96)", opacity: 0}];
+  cf.animate(vers, o);
+  cv.animate([{opacity: 1}, {opacity: 0}], {duration: 200, easing: "ease-out", fill: "forwards"}).finished.then(() => cv.remove(), () => cv.remove());
+}
+// tirer la poignée : la fenêtre suit le doigt sans retard ; vers le haut elle résiste de plus en plus ; lâchée, elle revient
+// en douceur, ou part vers le bas si elle a été tirée loin ou d'un geste rapide
+function brancherPoignee(fe){
+  const b = fe.querySelector(".fe-barre"); let y0 = null, d = 0, der = 0, tder = 0, vit = 0;
+  b.addEventListener("touchstart", e => { y0 = der = e.touches[0].clientY; tder = performance.now(); d = vit = 0;
+    fe.getAnimations().forEach(a => a.cancel()); fe.style.transition = "none"; }, {passive: true});
+  b.addEventListener("touchmove", e => { if(y0 === null) return; const y = e.touches[0].clientY, t = performance.now();
+    vit = (y - der) / Math.max(1, t - tder); der = y; tder = t;
+    const brut = y - y0; d = brut >= 0 ? brut : -40 * (1 - 1 / (-brut * 0.55 / 40 + 1));
+    fe.style.transform = `translateY(${d}px)`; }, {passive: true});
+  b.addEventListener("touchend", () => { if(y0 === null) return; y0 = null;
+    if(d > 90 || (d > 20 && vit > 0.6)) return fermerFeuille();
+    fe.style.transform = ""; if(d && !calme()) fe.animate([{transform: `translateY(${d}px)`}, {transform: "translateY(0)"}], {duration: 240, easing: COURBE_FE}); });
+}
+function fermerFeuille(parHistorique){
+  // parHistorique : fermée par le geste « retour » ; appelée comme gestionnaire de clic, l'événement ne compte pas
+  animerSortie();
+  if(parHistorique !== true && !$("#voile").hidden && history.state?.ckFeuille){ $("#voile").hidden = true; history.back(); }
+  $("#voile").hidden = true; const fe = $("#feuille"); fe.innerHTML = ""; fe.dataset.cle = ""; fe.style.transform = ""; fe.style.transition = ""; }
+// fermer la fenêtre puis changer de page : fermerFeuille() fait un history.back() qui arrive après coup et annulait
+// le changement d'adresse (les choix du menu Plus n'ouvraient plus rien) ; on attend la fin du retour avant d'y aller
+function allerVers(h){
+  if(!$("#voile").hidden && history.state?.ckFeuille){ addEventListener("popstate", () => { location.hash = h; }, {once: true}); fermerFeuille(); }
+  else { fermerFeuille(true); location.hash = h; }
+}
+// un lien « #page » dans une fenêtre passe par allerVers (sauf si son propre gestionnaire s'en est déjà chargé)
+document.addEventListener("click", e => { const a = e.target.closest('#feuille a[href^="#"]');
+  if(!a || e.defaultPrevented || e.metaKey || e.ctrlKey || a.getAttribute("href").length < 2) return; e.preventDefault(); allerVers(a.getAttribute("href")); });
+$("#voile").addEventListener("click", e => { if(e.target.id === "voile") fermerFeuille(); });
+document.addEventListener("keydown", e => { if(e.key === "Escape" && !$("#voile").hidden) fermerFeuille(); });
+
+// « Annuler » partout (28/10) : après une action, une barre reste 5 s en bas ; la toucher défait l'action
+let ANNULER = null;
+function annulable(texte, annuler){
+  const b = $("#annuler"), barre = $("#annuler-barre"); clearTimeout(ANNULER?.t);
+  $("#annuler-t").textContent = texte; b.hidden = false;
+  barre.style.transition = "none"; barre.style.transform = "scaleX(1)"; void barre.offsetWidth;
+  barre.style.transition = "transform 5s linear"; barre.style.transform = "scaleX(0)";
+  ANNULER = {annuler, t: setTimeout(() => { b.hidden = true; ANNULER = null; }, 5000)};
+}
+// 02/11 : la coche à droite d'« Annuler » confirme le choix et ferme le bandeau tout de suite (il cachait l'écran 5 s)
+$("#annuler-ok").onclick = () => { const a = ANNULER; if(a) clearTimeout(a.t); ANNULER = null; $("#annuler").hidden = true; };
+$("#annuler-b").onclick = async () => { const a = ANNULER; if(!a) return; clearTimeout(a.t); ANNULER = null; $("#annuler").hidden = true; await a.annuler(); toast("Annulé"); };
+// pas dans une fenêtre (?panneau) : le service worker du Cockpit n'a rien à y faire
+if("serviceWorker" in navigator && !document.documentElement.classList.contains("panneau")) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* ---------- nouvelle version du Cockpit : la page compare la version du serveur (GET version : pages et scripts, pas les
+   données) à celle qu'elle a chargée ; si elle a changé, une pastille en haut « Nouvelle version · Recharger ». ---------- */
+let VERSION = null, VERSION_LUE = 0;
+async function verifierVersion(force){
+  if(!force && Date.now() - VERSION_LUE < 30000) return; VERSION_LUE = Date.now();
+  let v = null; try{ v = (await (await fetch("version", {cache: "no-store"})).json()).v; }catch(e){ return; }
+  if(!v) return;
+  if(VERSION === null){ VERSION = v; return; }
+  if(v === VERSION || $("#nouv-version")) return;
+  if(document.documentElement.classList.contains("fenetre")) return;  // 04/12 : une seule pastille, en haut du Cockpit ; jamais dans chaque fenêtre (son Recharger recharge aussi les fenêtres)
+  const el = document.createElement("button"); el.id = "nouv-version"; el.type = "button";
+  el.innerHTML = `<span>Nouvelle version du Cockpit</span><b>Recharger</b>`;
+  el.onclick = () => { el.disabled = true; el.querySelector("b").textContent = "…"; CK.rechargerPage ? CK.rechargerPage() : location.reload(); };
+  document.body.appendChild(el);
+}
+verifierVersion(true);
+setInterval(() => { if(!document.hidden) verifierVersion(); }, 120000);
+document.addEventListener("visibilitychange", () => { if(!document.hidden) verifierVersion(); });
+addEventListener("hashchange", () => verifierVersion());
+
+/* ---------- ↻ : relit les mesures du serveur et, sur la page Jetons, relance le Token Tracker (jetons.js) ---------- */
+$("#btn-actu").onclick = async () => {
+  const b = $("#btn-actu"); if(b.classList.contains("tourne")) return;
+  b.classList.add("tourne"); await charger(); b.classList.remove("tourne");
+  toast(EN_LIGNE ? "À jour" : "Le serveur ne répond pas");
+};
+addEventListener("online", charger);
+addEventListener("offline", () => { EN_LIGNE = false; REDEMARRE = false; PANNE_DEPUIS = 0; clearTimeout(PANNE_ESSAI); if(DATA) ecrireMaj(majCourt()); });
+// app cachée (autre onglet, autre appli, téléphone en veille) = aucun rechargement ; au retour, tout de suite
+setInterval(() => { if(!document.hidden) charger(); }, 60000);
+document.addEventListener("visibilitychange", () => { if(!document.hidden && DATA && Date.now() - (charger.der || 0) > 20000){ charger.der = Date.now(); charger(); } });
+setInterval(() => { if(DATA) ecrireMaj(majCourt()); }, 30000);
+addEventListener("pageshow", e => { if(e.persisted) charger(); });
+
+/* ---------- événements ---------- */
+// le + flottant : une nouvelle conversation avec Claude, depuis n'importe quelle page
+$("#btn-idee").onclick = () => {
+  const go = () => document.querySelector("[data-cl-nouvelle]")?.click();
+  if(VUE === "claude") return go();
+  allerVers("#claude"); setTimeout(go, 120);
+};
+/* ordinateur : menu réductible, raccourcis clavier comme un logiciel */
+function appliquerCote(){
+  let r = false; try{ r = localStorage.getItem("ck-cote") === "replie"; }catch(e){}
+  document.documentElement.classList.toggle("ca-replie", r);
+  const t = r ? "Agrandir le menu" : "Réduire le menu"; $("#btn-replier").title = t; $("#btn-replier").setAttribute("aria-label", t);
+}
+$("#btn-replier").onclick = () => { const r = !document.documentElement.classList.contains("ca-replie"); try{ localStorage.setItem("ck-cote", r ? "replie" : "ouvert"); }catch(e){} appliquerCote(); };
+appliquerCote();
+addEventListener("keydown", e => {
+  if((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && /^Digit[1-3]$/.test(e.code)){
+    const v = COTE.map(k => VUES.find(x => x[0] === k))[+e.code.slice(5) - 1]; if(v){ e.preventDefault(); allerVers("#" + v[0]); } }
+});
+// retrouver sa place (28/10) : chaque page garde sa position de défilement pendant la session
+const POSITIONS = (() => { try{ return JSON.parse(sessionStorage.getItem("ck-positions") || "{}"); }catch(e){ return {}; } })();
+addEventListener("hashchange", () => {
+  const h = lireAdresse(); if(!VUES.some(v => v[0] === h)) return;
+  POSITIONS[VUE] = scrollY; try{ sessionStorage.setItem("ck-positions", JSON.stringify(POSITIONS)); }catch(e){}
+  const meme = h === VUE; VUE = h; fermerFeuille(true); rendre();
+  const y = meme ? 0 : POSITIONS[h] || 0; scrollTo(0, y); requestAnimationFrame(() => scrollTo(0, y));
+});
+// le geste ou le bouton « retour » ferme d'abord la fenêtre ouverte, sans quitter la page
+addEventListener("popstate", e => { if(!$("#voile").hidden) fermerFeuille(true); else if(e.state?.ckFeuille) history.back(); });
+relire("base").then(c => { if(c && c.DATA && !DATA){ DATA = c.DATA; rendre(); } }).finally(() => { rendre(); charger(); });
+</script>
+<script>
+/* Clavier ouvert : la barre du bas ne doit pas monter avec lui */
+(function(){
+  const champ = e => e && (e.tagName === "TEXTAREA" || e.isContentEditable || (e.tagName === "INPUT" && !/^(checkbox|radio|button|submit|range|color|file)$/.test(e.type)));
+  // 06/11 (demande : « des fois le clavier se ferme et le footer n'existe plus ») : sur iPhone, le clavier peut se fermer (glisser
+  // la conversation, geste vers le bas) sans que la zone de saisie perde la main : la barre restait cachée. Sur écran tactile, elle
+  // ne se cache donc que si le clavier est vraiment affiché (partie visible nettement plus petite que la page), et revient sinon.
+  const tactile = matchMedia("(pointer: coarse)").matches;
+  const clavierAffiche = () => !window.visualViewport || document.documentElement.clientHeight - visualViewport.height > 80;
+  document.addEventListener("focusin", e => { if (champ(e.target)){ document.body.classList.add("saisie"); setTimeout(verifier, 900); } });
+  const verifier = () => { const a = document.activeElement;
+    document.body.classList.toggle("saisie", !!(champ(a) && a.isConnected && (!tactile || clavierAffiche()))); };
+  document.addEventListener("focusout", () => setTimeout(verifier, 50));
+  // 29/10 : sur iPhone, quand la zone de saisie disparaît (retour à la liste, autre page), Safari n'envoie pas « focusout » :
+  // la barre du bas restait cachée. On revérifie à chaque changement de page, et quand la partie visible change (clavier fermé).
+  ["hashchange", "popstate"].forEach(t => addEventListener(t, () => { verifier(); setTimeout(verifier, 300); }));
+  document.addEventListener("touchend", () => setTimeout(verifier, 400), { passive: true, capture: true });
+  if (window.visualViewport) visualViewport.addEventListener("resize", () => setTimeout(verifier, 100));
+})();
+</script>
+<script src="serveur.js" defer></script>
+<script src="claude.js" defer></script>
+<script src="fenetres.js" defer></script>
+<script src="jetons.js" defer></script>
+<script src="liens.js" defer></script>
+<script src="recherche.js" defer></script>
+</body>
+</html>

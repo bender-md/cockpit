@@ -1,0 +1,11 @@
+[Unit]
+Description=Cockpit - liste des modèles Claude (nouveaux modèles ajoutés au menu de l'écran Claude)
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/cockpit/cockpit.env
+Environment=HOME=/root
+Environment=PATH=/opt/cockpit/claude/bin:/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 /opt/cockpit/cockpit/modeles.py
+WorkingDirectory=/opt/cockpit/cockpit
+Nice=10

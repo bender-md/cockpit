@@ -1,0 +1,216 @@
+#!/usr/bin/python3 -I
+# -*- coding: utf-8 -*-
+"""Enveloppe de la commande `claude` du Cockpit Kit : choisit le compte Claude à CHAQUE appel.
+
+Comptes : $COCKPIT_DATA/comptes/comptes.json (format : claude/COMPTES.md), dans l'ordre de la liste.
+Fichier absent ou un seul compte : pas de rotation, on passe directement à la vraie CLI ($CLAUDE_VRAI).
+Installée en /opt/cockpit/claude/bin/claude, en tête du PATH des services du Cockpit.
+
+Laisse passer sans rien choisir :
+- CLAUDE_CONFIG_DIR déjà fixé par l'appelant (Token Tracker, tests…) ;
+- les sous-commandes de gestion (auth, mcp, plugin, update…) → compte par défaut ;
+- CLAUDE_COMPTE=<nom> force un compte (essais).
+"""
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+
+ICI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # …/claude (priorite.py)
+sys.path.insert(0, os.path.join(os.path.dirname(ICI), "cockpit"))
+import kitconf  # noqa: E402
+
+VRAI = kitconf.CLAUDE_VRAI
+# L'écran Claude du Cockpit peut demander les connecteurs claude.ai, qui ne se chargent qu'avec la connexion
+# normale du compte : CLAUDE_CONNEXIONS=1 n'ajoute pas la connexion longue durée.
+CONNEXIONS = os.environ.pop("CLAUDE_CONNEXIONS", "") == "1"
+
+
+def connexion_normale_morte(dossier):
+    """Anthropic peut couper la connexion normale ~30 jours après la connexion et vider alors .credentials.json
+    (plus de jeton de renouvellement). Inutile de la tenter : on part directement en longue durée."""
+    try:
+        import json
+        o = json.load(open(os.path.join(dossier, ".credentials.json"))).get("claudeAiOauth") or {}
+        return not o.get("refreshToken") and os.path.exists(os.path.join(dossier, ".jeton-long"))
+    except OSError:
+        # aucune connexion normale (seulement le jeton d'un an, cas courant d'une installation neuve)
+        return os.path.exists(os.path.join(dossier, ".jeton-long"))
+    except ValueError:
+        return False
+
+
+GESTION = {"agents", "attach", "auth", "auto-mode", "doctor", "gateway", "import", "install", "logs",
+           "mcp", "plugin", "plugins", "project", "respawn", "rm", "setup-token", "stop", "kill",
+           "ultrareview", "update", "upgrade"}
+
+
+def lancer(env):
+    # connexion longue durée (1 an, `claude setup-token` rangé dans <dossier>/.jeton-long) si le compte en a une.
+    # Sans fichier : connexion normale.
+    dossier = env.get("CLAUDE_CONFIG_DIR") or "/root/.claude"
+    if (not CONNEXIONS or connexion_normale_morte(dossier)) and not env.get("CLAUDE_CODE_OAUTH_TOKEN") and (not sys.argv[1:] or sys.argv[1] not in GESTION):
+        try:
+            jeton = open(os.path.join(dossier, ".jeton-long")).read().strip()
+            if jeton:
+                env["CLAUDE_CODE_OAUTH_TOKEN"] = jeton
+        except OSError:
+            pass
+    os.execve(VRAI, [VRAI] + sys.argv[1:], env)
+
+
+# erreurs qui viennent du COMPTE (pas de Claude lui-même) → le compte est mis de côté 10 min,
+# pour que l'essai suivant parte sur un autre compte. Cherchées seulement quand
+# l'appel a échoué (code de sortie ≠ 0 ou résultat en erreur), jamais dans une réponse normale.
+PANNE_COMPTE = [
+    (re.compile(r'"api_error_status"\s*:\s*(401|403)'), "connexion refusée"),
+    (re.compile(r'"api_error_status"\s*:\s*429'), "quota ou limite de débit"),
+    (re.compile(r"authentication_error|oauth token has expired|could not be refreshed|token has been revoked|"
+                r"failed to authenticate|invalid bearer|run /login", re.I), "connexion refusée"),
+    (re.compile(r"rate_limit_error|usage limit|hit your (session |weekly |daily )?limit|limit reached|out of extra usage|"
+                r"api error: 429|status code 429", re.I), "quota ou limite de débit"),
+]
+
+
+def lancer_surveille(env, compte):
+    """Lance la vraie CLI (mêmes entrées/sorties, recopiées au fil de l'eau) et regarde comment l'appel
+    se termine : si c'est le compte qui a bloqué, on le note dans priorite (mis de côté 10 min)."""
+    dossier = env.get("CLAUDE_CONFIG_DIR") or "/root/.claude"
+    if (not CONNEXIONS or connexion_normale_morte(dossier)) and not env.get("CLAUDE_CODE_OAUTH_TOKEN"):
+        try:
+            jeton = open(os.path.join(dossier, ".jeton-long")).read().strip()
+            if jeton:
+                env["CLAUDE_CODE_OAUTH_TOKEN"] = jeton
+        except OSError:
+            pass
+
+    def mourir_avec_moi():  # la CLI s'arrête si l'enveloppe est tuée
+        try:
+            import ctypes
+            ctypes.CDLL("libc.so.6").prctl(1, signal.SIGTERM)
+        except Exception:
+            pass
+
+    p = subprocess.Popen([VRAI] + sys.argv[1:], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         preexec_fn=mourir_avec_moi)
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, lambda n, f: p.send_signal(n))
+    fins = {1: bytearray(), 2: bytearray()}
+
+    def recopier(src, dst):
+        fd = src.fileno()
+        while True:
+            try:
+                bloc = os.read(fd, 65536)
+            except OSError:
+                break
+            if not bloc:
+                break
+            try:
+                vue = memoryview(bloc)
+                while vue:
+                    vue = vue[os.write(dst, vue):]
+            except OSError:
+                pass
+            f = fins[dst]
+            f += bloc
+            del f[:-16384]  # on ne garde que la fin (dernier résultat / message d'erreur)
+
+    t = [threading.Thread(target=recopier, args=(p.stdout, 1), daemon=True),
+         threading.Thread(target=recopier, args=(p.stderr, 2), daemon=True)]
+    for x in t:
+        x.start()
+    code = p.wait()
+    for x in t:
+        x.join(timeout=5)
+    try:
+        fin = (bytes(fins[1][-6000:]) + b"\n" + bytes(fins[2][-4000:])).decode(errors="ignore")
+        resultat = [l for l in fin.splitlines() if l.startswith('{"type":"result"')]
+        dernier = resultat[-1].replace(" ", "") if resultat else ""
+        # une limite atteinte en plein tour donne un résultat en erreur, puis d'autres résultats normaux (tâches de fond) :
+        # on regarde tous les résultats en erreur, pas seulement le dernier
+        en_erreur_avant = [l for l in resultat if '"is_error":true' in l.replace(" ", "") and '"error_max_turns"' not in l]
+        en_erreur = code != 0 or '"is_error":true' in dernier or bool(en_erreur_avant)
+        # fin de tour normale (code 1 + error_max_turns) : pas une panne
+        if '"subtype":"error_max_turns"' in dernier:
+            en_erreur = False
+        if en_erreur and compte:
+            zone = "\n".join(en_erreur_avant) or (resultat[-1] if resultat else fin)  # des résultats seulement, jamais le texte de Claude
+            for motif, raison in PANNE_COMPTE:
+                if motif.search(zone):
+                    if CONNEXIONS and raison == "connexion refusée":
+                        break  # connexion normale refusée : le compte marche toujours en longue durée, on ne l'écarte pas
+                    import priorite
+                    priorite.marquer_panne(compte, raison)
+                    priorite.journaliser({"nom": compte, "dossier": dossier}, "EN PANNE 10 min : " + raison, "", appelant())
+                    break
+    except Exception:
+        pass  # l'analyse ne doit jamais changer le résultat de l'appel
+    if code < 0:  # tuée par un signal : on sort de la même façon
+        signal.signal(-code, signal.SIG_DFL)
+        os.kill(os.getpid(), -code)
+    sys.exit(code)
+
+
+def modele_demande(args):
+    for i, a in enumerate(args):
+        if a == "--model" and i + 1 < len(args):
+            return args[i + 1]
+        if a.startswith("--model="):
+            return a.split("=", 1)[1]
+    return os.environ.get("ANTHROPIC_MODEL")
+
+
+def appelant():
+    try:
+        with open(f"/proc/{os.getppid()}/cmdline", "rb") as f:
+            parts = [p.decode(errors="ignore") for p in f.read().split(b"\0") if p]
+        utiles = [os.path.basename(p) for p in parts[:3] if not p.startswith("-")]
+        return " ".join(utiles)[:80]
+    except Exception:
+        return "?"
+
+
+def journaliser_conso(args):
+    """Les scripts (titrer.py, choix.py, tes propres robots…) lancent souvent `claude -p` avec --no-session-persistence :
+    aucun journal, donc des jetons invisibles pour le Token Tracker. On retire ce drapeau pour eux (sauf --input-format,
+    utilisé par les programmes qui comptent déjà leurs jetons eux-mêmes)."""
+    if "--no-session-persistence" in args and "--input-format" not in args:
+        return [a for a in args if a != "--no-session-persistence"]
+    return args
+
+
+def main():
+    env = dict(os.environ)
+    args = sys.argv[1:] = journaliser_conso(sys.argv[1:])
+    if env.get("CLAUDE_CONFIG_DIR") or (args and args[0] in GESTION) or "--version" in args or "-v" in args:
+        lancer(env)
+    try:
+        sys.path.insert(0, ICI)
+        import priorite
+        comptes = priorite.config()["comptes"]
+        if len(comptes) <= 1:  # un seul compte (ou pas de comptes.json) : pas de rotation
+            if comptes and not comptes[0].get("defaut") and comptes[0].get("dossier"):
+                env["CLAUDE_CONFIG_DIR"] = comptes[0]["dossier"]
+            lancer(env)
+        modele = modele_demande(args)
+        force = env.pop("CLAUDE_COMPTE", None)
+        compte = next((c for c in comptes if force and c["nom"].lower() == force.lower()), None)
+        if compte:
+            raison = "forcé (CLAUDE_COMPTE)"
+        else:
+            compte, raison, _ = priorite.choisir(modele)
+        if not compte.get("defaut"):
+            env["CLAUDE_CONFIG_DIR"] = compte["dossier"]
+        env["CLAUDE_COMPTE_ACTIF"] = compte["nom"]
+        priorite.journaliser(compte, raison, modele, appelant())
+    except Exception as exc:  # jamais bloquer un appel : en cas de souci, compte par défaut
+        sys.stderr.write(f"[claude-comptes] choix impossible ({exc}) → compte par défaut\n")
+    if "-p" in args or "--print" in args:  # appels non interactifs (Cockpit, scripts) : on regarde l'issue
+        lancer_surveille(env, env.get("CLAUDE_COMPTE_ACTIF"))
+    lancer(env)
+
+
+main()

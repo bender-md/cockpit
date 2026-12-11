@@ -1,0 +1,10 @@
+[Unit]
+Description=Token Tracker du Cockpit : collecte toutes les 2 min
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=2min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

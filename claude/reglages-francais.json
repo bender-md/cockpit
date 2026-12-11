@@ -1,0 +1,1 @@
+{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "/usr/bin/python3 __CODE__/hook_francais.py", "timeout": 10}]}]}}
