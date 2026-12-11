@@ -143,9 +143,13 @@ suis le mode d'emploi en tête de `/opt/cockpit/cockpit/sauvegarde/activer.sh` (
 1. `cd /root/cockpit-kit && ./install.sh --verifier` → « Tout est bon. »
 2. Montre-lui en 5 lignes ce qu'il a : écran Claude (choisir le modèle et l'effort en bas, joindre des fichiers, plusieurs
    fenêtres sur Mac), page Serveur, page Jetons, micro, « Envoyer au Cockpit ».
-3. Le dossier de travail des Claude du Cockpit est `/root/espace-claude` ; son `CLAUDE.md` contient les règles de base
-   (où sont les choses, ne rien supprimer sans demander, tester avant de dire fini…). Dis-lui qu'il peut y ajouter ses propres
-   règles quand il veut.
+3. **Explique-lui « Ouvert à côté »** (avec un exemple) : quand il lance un nouveau sujet au milieu d'une conversation
+   (« au fait, répare-moi la dictée »), son Claude ouvre tout seul une nouvelle conversation avec ses mots et lui répond
+   « Ouvert à côté : [lien] », puis continue le sujet en cours. Chaque sujet garde son fil ; il n'a rien à faire.
+4. Le dossier de travail des Claude du Cockpit est `/root/espace-claude` ; son `CLAUDE.md` contient les règles : façon de
+   répondre (⏱️ durée, « 👉 À toi » + boutons, français court…), prudence (rien supprimé sans liste, tester avant de dire fini,
+   ménager le serveur selon sa taille…), modifier le Cockpit, « Ouvert à côté », et quelques suggestions à activer s'il veut.
+   Résume-les-lui en 4 lignes et dis-lui qu'il peut en ajouter, en retirer, ou te demander de le faire.
 
 ## En cas de souci
 | Symptôme | Où regarder |

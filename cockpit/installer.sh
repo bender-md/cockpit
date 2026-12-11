@@ -55,7 +55,7 @@ mkdir -p "$COCKPIT_DATA/comptes" && chmod 700 "$COCKPIT_DATA/comptes"
 echo "→ dossier de travail de Claude : $COCKPIT_ESPACE"
 mkdir -p "$COCKPIT_ESPACE"
 if [ ! -s "$COCKPIT_ESPACE/CLAUDE.md" ]; then
-  sed -e "s|__PRENOM__|${COCKPIT_PRENOM:-toi}|g" -e "s|__HOME__|$COCKPIT_HOME|g" -e "s|__DATA__|$COCKPIT_DATA|g" \
+  sed -e "s|__PRENOM__|${COCKPIT_PRENOM:-toi}|g" -e "s|__HOME__|$COCKPIT_HOME|g" -e "s|__DATA__|$COCKPIT_DATA|g" -e "s|__PORT__|${PORT_COCKPIT:-9131}|g" \
       "$ICI/espace/CLAUDE.md" > "$COCKPIT_ESPACE/CLAUDE.md.tmp" && mv "$COCKPIT_ESPACE/CLAUDE.md.tmp" "$COCKPIT_ESPACE/CLAUDE.md"
 else
   echo "  (CLAUDE.md déjà là : gardé tel quel)"

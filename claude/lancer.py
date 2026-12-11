@@ -94,7 +94,7 @@ CONSIGNE = (f"Tu es lancé depuis l'écran « Claude » du Cockpit de {PRENOM}, 
             "travail (jamais « Now… », « Done », « Let me… »), même quand les fichiers ou les pages lus sont en anglais. "
             f"{PRENOM} voit tes messages et une ligne par action. Quand un outil t'est refusé, dis en une "
             f"phrase ce que tu voulais faire et pourquoi : {PRENOM} peut toucher « Autoriser » pour te le permettre sur ce message. "
-            "N'affiche jamais un mot de passe, un jeton ou une clé (fichiers .env, .credentials.json…). "
+            "Une clé ou un mot de passe peut être montré dans la conversation s'il le demande, jamais écrit dans un fichier publié. "
             # lancer.py repère cette ligne : la conversation passe en « À toi »
             f"Dès que ton message attend quelque chose de {PRENOM} (une réponse, une confirmation, un choix, une action : "
             "ouvrir un lien, scanner, valider…), termine-le par une ligne qui commence par « 👉 À toi : » suivie de ce qu'il doit "
