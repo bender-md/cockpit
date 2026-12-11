@@ -192,8 +192,10 @@ html.ck-clavier .feuille{max-height:calc(var(--ck-vv-h,100vh) - 24px);padding-bo
 /* iPhone (29/10) : la barre ⌃ ⌄ ✓ posée sur le clavier ne compte pas dans la partie visible : elle recouvrait le bas des
    fenêtres et de la zone de saisie de Claude (les boutons n'étaient plus accessibles). On laisse sa place, --ck-acc. */
 html.ios{--ck-acc:52px}
-html.ios.ck-clavier .voile{height:calc(var(--ck-vv-h,100%) - var(--ck-acc))}
-html.ios.ck-clavier .feuille{max-height:calc(var(--ck-vv-h,100vh) - var(--ck-acc) - 24px)}
+/* sur les iOS récents la barre ⌃ ⌄ ✓ est déjà hors de la partie visible : le voile couvre toute la partie visible et la
+   fenêtre garde ces 52 px en marge du bas (si la barre recouvre, elle ne cache que cette marge ; sinon, pas de trou). */
+html.ios.ck-clavier .voile{height:var(--ck-vv-h,100%)}
+html.ios.ck-clavier .feuille{max-height:calc(var(--ck-vv-h,100vh) - 24px);padding-bottom:calc(14px + var(--ck-acc))}
 /* bouton avec icône : l'icône centrée sur le texte */
 .feuille .btn:has(> svg){display:inline-flex;align-items:center;justify-content:center;gap:7px}
 /* barre du bas (téléphone) */
