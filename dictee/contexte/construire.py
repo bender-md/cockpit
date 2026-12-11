@@ -18,7 +18,8 @@ Rien n'entre sans validation :
 Tout est dans $COCKPIT_DATA/dictee/contexte/ : mes-mots.md, granola/, mots-proposes.md, mots.json, refuses.json, lus.json.
 Un message déjà lu par Haiku n'est jamais relu (lus.json) : relancer --proposer ne coûte que les nouveaux messages.
 """
-import argparse, glob, hashlib, json, os, re, subprocess, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
+import argparse
+import glob, hashlib, json, os, re, subprocess, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 
@@ -49,6 +50,7 @@ ICI = os.path.join(DATA, "dictee", "contexte")
 DICO = os.path.join(DATA, "dictee", "dictionnaire.json")
 MES_MOTS = os.path.join(ICI, "mes-mots.md")
 GRANOLA = os.path.join(ICI, "granola")
+WISPR = os.path.join(ICI, "wispr")  # flow.sqlite copié depuis le Mac (~/Library/Application Support/Wispr Flow/)
 PROPOSES = os.path.join(ICI, "mots-proposes.md")
 MOTS = os.path.join(ICI, "mots.json")
 REFUSES = os.path.join(ICI, "refuses.json")
@@ -59,7 +61,8 @@ HAIKU_CMD = [CLAUDE, "-p", "--model", "haiku", "--strict-mcp-config", "--tools",
 LOT = 15000          # caractères envoyés à Haiku par appel
 PARALLELE = 2        # appels Claude en même temps, au plus
 NOMS_SOURCES = {"dictees": "tes dictées corrigées", "claude": "tes conversations avec Claude",
-                "granola": "tes notes de réunion (Granola)", "fichier": "ton fichier mes-mots.md"}
+                "granola": "tes notes de réunion (Granola)", "fichier": "ton fichier mes-mots.md",
+                "wispr": "ton historique Wispr Flow"}
 
 CONSIGNE = (
     "Tu reçois des extraits de textes écrits par une personne (ses messages à son assistant IA, ou ses notes de réunion). "
@@ -244,6 +247,38 @@ def mots_fichier(chemin=MES_MOTS):
     return out
 
 
+# ---------- Wispr Flow (si l'utilisateur s'en servait) ----------
+
+def bases_wispr():
+    return sorted(glob.glob(os.path.join(WISPR, "**", "*.sqlite"), recursive=True))
+
+
+def lire_wispr():
+    """Dans chaque flow.sqlite déposé : son dictionnaire Wispr (mots qu'il a lui-même ajoutés → proposés tels quels)
+    et le texte de ses dictées (envoyé à Haiku comme les autres textes). Lecture seule ; rien d'autre n'est lu
+    (ni audio, ni captures d'écran, ni e-mail)."""
+    import sqlite3
+    mots, textes = [], []
+    for base in bases_wispr():
+        try:
+            c = sqlite3.connect(f"file:{base}?mode=ro", uri=True)
+            tables = {r[0] for r in c.execute("select name from sqlite_master where type='table'")}
+            if "Dictionary" in tables:
+                for phrase, remplace in c.execute("select phrase, replacement from Dictionary"):
+                    mot = (remplace or phrase or "").strip()
+                    if len(mot) >= 3 and mot_valable(mot):
+                        d = f"écrit « {phrase.strip()} » avant correction" if remplace and phrase and remplace.strip() != phrase.strip() else ""
+                        mots.append({"mot": mot, "description": d, "source": "wispr"})
+            if "History" in tables:
+                for (t,) in c.execute("select coalesce(nullif(editedText, ''), nullif(formattedText, ''), asrText) from History"):
+                    if t and len(t.strip()) > 20:
+                        textes.append(t.strip()[:4000])
+            c.close()
+        except Exception as e:
+            raise RuntimeError(f"{base} illisible ({e}) : copie-le à nouveau depuis le Mac, Wispr Flow fermé") from e
+    return mots, textes
+
+
 # ---------- Claude Haiku ----------
 
 def haiku_lot(texte):
@@ -314,7 +349,7 @@ def _essai(lot):
 
 # ---------- proposer / valider ----------
 
-PRIORITE = {"fichier": 0, "granola": 1, "claude": 2}
+PRIORITE = {"fichier": 0, "wispr": 1, "granola": 2, "claude": 3}
 
 
 def connus():
@@ -364,6 +399,19 @@ def proposer(sources, dossier_projets, max_lots, jours, granola_max):
             print(f"  PROBLÈME : {e}", file=sys.stderr)
         m, r = extraire(textes_granola(), "granola", lus, max_lots)
         tout += m; rates += r
+    if "wispr" in sources:
+        if not bases_wispr():
+            print(f"  {NOMS_SOURCES['wispr']} : aucun flow.sqlite dans {WISPR} (voir LISEZ-MOI.md)")
+        else:
+            try:
+                w, textes = lire_wispr()
+                print(f"  {NOMS_SOURCES['wispr']} : {len(w)} mot(s) de son dictionnaire, {len(textes)} dictée(s)")
+                tout += w
+                m, r = extraire(textes, "wispr", lus, max_lots)
+                tout += m; rates += r
+            except RuntimeError as e:
+                rates += 1
+                print(f"  PROBLÈME : {e}", file=sys.stderr)
     if "claude" in sources:
         m, r = extraire(textes_claude(dossier_projets), "claude", lus, max_lots)
         tout += m; rates += r
@@ -396,7 +444,7 @@ def ecrire_proposes(mots):
     lignes = ["# Mots proposés pour la dictée (à valider)", "",
               "Garde [x] pour accepter, mets [ ] pour refuser (il ne sera plus proposé). Tu peux corriger l'orthographe ou la",
               "description directement. Puis : construire.py --valider", ""]
-    for s in ("fichier", "granola", "claude"):
+    for s in ("fichier", "wispr", "granola", "claude"):
         groupe = sorted([m for m in mots if m["sources"][0] == s], key=lambda m: (-m.get("vu", 1), m["mot"].lower()))
         if not groupe:
             continue
@@ -484,7 +532,7 @@ def retirer(mot):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(description="Contexte perso de la dictée (voir LISEZ-MOI.md).")
-    a.add_argument("--sources", default="dictees,claude,granola,fichier", help="parmi dictees,claude,granola,fichier")
+    a.add_argument("--sources", default="dictees,claude,granola,fichier,wispr", help="parmi dictees,claude,granola,fichier,wispr")
     a.add_argument("--proposer", action="store_true", help="lit les sources et écrit mots-proposes.md")
     a.add_argument("--valider", action="store_true", help="fait entrer les lignes [x] de mots-proposes.md")
     a.add_argument("--liste", action="store_true", help="montre les mots actifs")

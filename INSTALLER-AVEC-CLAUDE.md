@@ -25,7 +25,7 @@ une conversation). Tout tourne sur SON serveur ; rien ne part chez quelqu'un d'a
 ## Ce qu'il faut à la fin (critère de réussite)
 1. `./install.sh --verifier` sur le serveur affiche « Tout est bon. »
 2. Sur son iPhone, l'icône « Cockpit » est sur l'écran d'accueil : il écrit « Réponds juste OK » et reçoit la réponse.
-3. Sur son Mac, le Cockpit s'ouvre comme une appli (Dock).
+3. Sur son Mac, le Cockpit s'ouvre comme une appli Chrome (icône dans le Dock).
 4. Une dictée au micro de l'écran Claude donne un texte juste.
 5. Une capture envoyée par « Envoyer au Cockpit » apparaît dans l'écran Claude (bandeau « Joindre »).
 6. Le Token Tracker montre son quota Claude ; la page Serveur montre son processeur, sa mémoire et son disque.
@@ -95,7 +95,8 @@ Pourquoi : un micro dans l'écran Claude qui écrit proprement ce qu'il dit (san
    dans ce cas, laisse tomber Gemini, Groq suffit.
 3. **Secours sans Internet (facultatif, ≈ 1 Go)** : `/root/cockpit-kit/dictee/installer.sh --whisper-local`.
 4. **Ses mots à lui (facultatif, conseillé).** Lis `/opt/cockpit/dictee/contexte/LISEZ-MOI.md` et propose les sources une à une :
-   ses conversations Claude du serveur, Granola (notes de réunion), un fichier `mes-mots.md`, ou le prompt
+   son historique Wispr Flow s'il en avait un (dictionnaire + anciennes dictées), ses conversations Claude du serveur,
+   Granola (notes de réunion), un fichier `mes-mots.md`, ou le prompt
    `/opt/cockpit/dictee/contexte/PROMPT-MES-MOTS.md` à coller dans son Claude.ai / ChatGPT (qui le connaît déjà) et qui lui
    sort sa liste de mots. Rien n'entre sans qu'il ait validé la liste.
 
@@ -118,8 +119,15 @@ Fais-le pas à pas, en lui demandant ce qu'il voit à chaque fois.
 
 ## Étape 8 — Sur son Mac
 1. Tailscale ouvert et connecté (étape 3).
-2. **L'appli Cockpit :** dans **Safari**, il ouvre l'adresse → menu Fichier → « Ajouter au Dock… » → Ajouter.
-   (Avec Chrome : ⋮ → Caster, enregistrer et partager → « Installer la page en tant qu'appli ».)
+2. **L'appli Cockpit, avec Google Chrome** (conseillé : vraie appli à part, avec son icône dans le Dock et dans Launchpad,
+   qui s'ouvre dans sa propre fenêtre sans onglets ni barre d'adresse) :
+   - Chrome installé (https://www.google.com/chrome/ s'il ne l'a pas) ;
+   - il ouvre l'adresse du Cockpit dans Chrome → menu ⋮ (en haut à droite) → « Caster, enregistrer et partager »
+     → « Installer la page en tant qu'appli… » → nom « Cockpit » → Installer.
+     (Selon la version de Chrome, c'est aussi l'icône ⊕ « Installer » au bout de la barre d'adresse.)
+   - Le Cockpit s'ouvre dans sa fenêtre : clic droit sur son icône dans le Dock → Options → « Garder dans le Dock ».
+   - Si la page affiche une ancienne version après une mise à jour : ⌘⇧R dans la fenêtre du Cockpit.
+   (Sans Chrome : Safari → menu Fichier → « Ajouter au Dock… ».)
    Sur un grand écran, le bouton « fenêtres » en haut permet d'ouvrir jusqu'à 8 conversations côte à côte (⌥1… pour passer de l'une à l'autre).
 3. **Micro :** au premier toucher du micro, autoriser l'accès (Réglages Système → Confidentialité → Micro si besoin).
 4. **« Envoyer au Cockpit » sur Mac :** il ouvre `<adresse du Cockpit>/dictee/raccourci` dans Safari → l'app Raccourcis l'importe.

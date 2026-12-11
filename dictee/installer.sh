@@ -14,7 +14,7 @@ command -v curl >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y 
 
 echo "== Dictée : copie du code"
 install -d "$COCKPIT_HOME/dictee/contexte" "$COCKPIT_HOME/raccourcis" "$COCKPIT_DATA/dictee/audios" "$COCKPIT_DATA/raccourcis" \
-  "$COCKPIT_DATA/dictee/contexte/granola"
+  "$COCKPIT_DATA/dictee/contexte/granola" "$COCKPIT_DATA/dictee/contexte/wispr"
 install -m 644 "$ICI/serveur.py" "$COCKPIT_HOME/dictee/serveur.py"
 install -m 755 "$ICI/verifier.sh" "$COCKPIT_HOME/dictee/verifier.sh"
 install -m 755 "$ICI/contexte/construire.py" "$COCKPIT_HOME/dictee/contexte/construire.py"

@@ -9,7 +9,7 @@ dictée lit `$COCKPIT_DATA/dictee/contexte/mots.json` à chaque dictée (sans re
 Commande unique (code dans `/opt/cockpit/dictee/contexte/`, données dans `/var/lib/cockpit/dictee/contexte/`) :
 
 ```
-python3 /opt/cockpit/dictee/contexte/construire.py --sources claude,granola,fichier --proposer
+python3 /opt/cockpit/dictee/contexte/construire.py --sources claude,granola,fichier,wispr --proposer
 python3 /opt/cockpit/dictee/contexte/construire.py --valider
 ```
 
@@ -56,6 +56,20 @@ Demande-lui s'il utilise Granola, et laquelle de ces façons lui convient :
 ### d) Le fichier `mes-mots.md` (à la main)
 `/var/lib/cockpit/dictee/contexte/mes-mots.md`, une ligne par mot : `- Mot : courte description` (description facultative).
 L'installation en pose un modèle vide. Il peut te dicter des mots : ajoute-les, puis `--sources fichier --proposer` et `--valider`.
+
+### f) Son historique Wispr Flow (s'il utilise ou a utilisé Wispr Flow sur son Mac)
+Ce qu'elle apporte : son dictionnaire Wispr (les mots qu'il y a lui-même ajoutés ou corrigés, proposés tels quels) et le
+texte de ses anciennes dictées (lu par Haiku comme les conversations). Rien d'autre n'est lu (ni audio, ni captures, ni e-mail).
+1. Demande-lui s'il a Wispr Flow sur son Mac et son accord pour en lire l'historique.
+2. Sur son Mac, Wispr Flow **quitté** (menu de la barre → Quit), la base est
+   `~/Library/Application Support/Wispr Flow/flow.sqlite`. Copie-la sur le serveur :
+   - si tu tournes sur son Mac : `scp ~/Library/Application\ Support/Wispr\ Flow/flow.sqlite root@<serveur>:/var/lib/cockpit/dictee/contexte/wispr/`
+   - sinon : il ouvre le Finder → Aller → Aller au dossier… → colle `~/Library/Application Support/Wispr Flow/` → envoie
+     `flow.sqlite` par « Envoyer au Cockpit » (clic droit → Actions rapides) ; range le fichier reçu
+     (`/var/lib/cockpit/partages/…flow.sqlite`) dans `/var/lib/cockpit/dictee/contexte/wispr/flow.sqlite`.
+   Wispr ne garde parfois que les dictées récentes sur le Mac : c'est normal s'il y en a peu.
+3. `construire.py --sources wispr --proposer` → montre la liste → `--valider`. Ensuite tu peux effacer la copie
+   (`rm /var/lib/cockpit/dictee/contexte/wispr/flow.sqlite`) après lui avoir demandé : les mots validés restent.
 
 ### e) Le prompt « mes mots » pour son Claude.ai ou ChatGPT
 Son assistant habituel le connaît déjà. Donne-lui le bloc de `PROMPT-MES-MOTS.md` à coller (en bloc de code, pour qu'il le
