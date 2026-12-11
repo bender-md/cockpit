@@ -16,7 +16,7 @@ CK.IC_AJOUT({
   plus2: '<path d="M12 5v14M5 12h14"/>',
   ecran: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
 });
-const PAGES = [["claude", "Claude", "Tes conversations avec Claude"], ["serveur", "Serveur", "Processeur, mémoire, disque, services, fichiers"], ["jetons", "Jetons", "Ce qui reste sur tes comptes Claude"]];
+const PAGES = [["claude", "Claude", "Tes conversations avec Claude"], ["serveur", "VPS", "Ton serveur : processeur, mémoire, disque, services, fichiers"], ["jetons", "Jetons", "Ce qui reste sur tes comptes Claude"]];
 let CONVS_CLAUDE = null, CL_TXT = {q: "", res: [], t: 0}, FICHIERS = {q: "", res: [], ctl: null, cours: ""}, RC_CLE = null;
 
 const accueilRecherche = () => `<div class="rc-g"><span class="lettres">Aller à</span>

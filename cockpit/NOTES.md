@@ -1,7 +1,7 @@
 # Cockpit (modules cockpit/ et claude/)
 
 Copie allégée du Cockpit d'origine : même look, même écran Claude, mêmes réglages de fond (file d'attente « place »,
-tours dans leur propre unité systemd, rotation des comptes). 3 pages : **Claude**, **Serveur**, **Jetons**.
+tours dans leur propre unité systemd, rotation des comptes). 3 pages : **Claude**, **VPS** (adresse `#serveur`), **Jetons** ; sur téléphone, les 3 boutons se partagent toute la barre du bas, à côté du + rond.
 
 ## Comment ça marche
 - `cockpit/serveur.py` (service `cockpit-web`) écoute `127.0.0.1:$PORT_COCKPIT` (9131) ; Tailscale le publie :
@@ -22,7 +22,7 @@ tours dans leur propre unité systemd, rotation des comptes). 3 pages : **Claude
   jetons-web, jetons-collecte.timer, dictee, tailscaled), historique 7 jours, conteneurs Docker (seulement si Docker est installé,
   avec leur mémoire dans « Qui consomme »), vitesse Internet, place prise, état de la sauvegarde. Efface aussi les fichiers partagés
   de plus de 7 jours.
-- Page Serveur (`www/serveur.js`, `cockpit/vps.py`), comme chez l'original : onglets **Santé** (« Rien à faire » ou les actions avec
+- Page VPS (`www/serveur.js`, `cockpit/vps.py`), comme chez l'original : onglets **Santé** (« Rien à faire » ou les actions avec
   « Demander à Claude », chiffres, qui consomme, 7 jours, « Le reste » : mises à jour, redémarrage, pannes, services, Docker,
   sauvegarde, Internet, trafic, ce qui prend de la place, la machine) et **Fichiers** (explorateur en lecture seule de /root, /opt,
   /etc, /srv, /home et `$COCKPIT_DATA` : tailles, recherche avec filtres, aperçu, téléchargement ; fichiers secrets — .env, clés,
@@ -36,6 +36,13 @@ tours dans leur propre unité systemd, rotation des comptes). 3 pages : **Claude
   page dit « pas activée » avec « Activer avec Claude ». Voir `sauvegarde/LISEZ-MOI.md`.
 - Liste des modèles : `cockpit/modeles.py` (minuteur `cockpit-modeles`, 3 h) lit `/v1/models` d'Anthropic avec le jeton d'un compte
   et écrit `$COCKPIT_DATA/modeles.json` (le plus récent de chaque famille = les 4 choix du menu ; lancer.py traduit l'alias).
+- Fenêtre « Nouvelle conversation » (11/12) : le + rond (`#btn-idee`, toutes les pages) appelle `CK.nouvelleConv()` = `ouvrirNouvelle()`
+  de `claude.js` (aussi « Nouvelle » de la liste sur téléphone) : `CK.ouvrirFeuille(composer(), "cl:nouvelle")` puis `brancherSaisie(envoyerNouvelle)`
+  (la saisie de l'écran Claude sortie de `brancher()` : trombone, micro, modèle/effort/compte, collage long en .md), curseur posé dans le
+  même toucher. `NOUV_F` : pendant ce temps l'écran Claude n'a pas de zone de saisie (mêmes id) ; brouillon de la conversation mis de côté
+  (`NOUV_GARDE`) puis rendu par `finNouvelle()` ; un MutationObserver sur `#voile`/`#feuille` voit la fermeture (×, poignée, retour) et
+  rouvre la fenêtre après une fenêtre de choix (`NOUV_CHOIX`). `envoyerNouvelle()` = POST `claude/message` sans id → `CK.allerVers("#claude:<id>")`.
+  CSS `.feuille .cl-nf …` (zone de 132 px, 84 px clavier ouvert, `html.ck-clavier` pose la fenêtre sur le clavier).
 - Plusieurs fenêtres (`www/fenetres.js`) : bouton en haut sur ordi, 1 à 8 conversations Claude côte à côte (chaque fenêtre = le
   Cockpit en `?panneau=1&fenetre=…`), dispositions, ⌥1…⌥8, vague verte/orange, « Actives », « + Fenêtre ».
 - Liens (`www/liens.js`) : sites et images ouverts dans une fenêtre du Cockpit (`GET /lien/cadre?u=` dit si le site l'accepte).

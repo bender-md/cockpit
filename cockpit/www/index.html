@@ -197,7 +197,7 @@ html.ios.ck-clavier .feuille{max-height:calc(var(--ck-vv-h,100vh) - var(--ck-acc
 /* bouton avec icône : l'icône centrée sur le texte */
 .feuille .btn:has(> svg){display:inline-flex;align-items:center;justify-content:center;gap:7px}
 /* barre du bas (téléphone) */
-.bas{position:fixed;left:14px;right:86px;bottom:calc(14px + env(safe-area-inset-bottom));height:66px;border-radius:999px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;padding:0 6px;z-index:30}
+.bas{position:fixed;left:14px;right:90px;bottom:calc(14px + env(safe-area-inset-bottom));height:66px;border-radius:999px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:4px;padding:0 6px;z-index:30}  /* 11/12 : les 3 boutons se partagent toute la barre, à 10 px du + rond */
 .bas a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;text-decoration:none;color:var(--encre);border-radius:999px;padding:8px 0}
 .bas a[aria-current="page"]{background:var(--noir);color:#fff}
 .bas svg{width:21px;height:21px}
@@ -493,7 +493,7 @@ if(new URLSearchParams(location.search).has("tete")) document.documentElement.cl
 <div class="tirer" id="tirer" aria-hidden="true" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19.4 12.6a7.5 7.5 0 1 1-2.1-6.1"/><path d="M19.6 4.4v4.3h-4.3"/></svg></div>
 
 <script>
-// Le Cockpit allégé : 3 pages (Claude, Serveur, Jetons). Les pages s'enregistrent elles-mêmes (claude.js, serveur.js, jetons.js).
+// Le Cockpit allégé : 3 pages (Claude, VPS, Jetons). Les pages s'enregistrent elles-mêmes (claude.js, serveur.js, jetons.js).
 const PRENOM = "__PRENOM__";  // remplacé par le serveur (COCKPIT_PRENOM)
 // Adresses directes (#claude:<id>, #serveur, #jetons) : elles ouvrent les écrans du Cockpit.
 const EN_ATTENTE = {};  // ce qu'un module doit ouvrir une fois chargé
@@ -507,7 +507,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const VUES = [
   ["claude", "Claude", '<path d="M12 3.5c.6 4.4 3.6 7.4 8 8-4.4.6-7.4 3.6-8 8-.6-4.4-3.6-7.4-8-8 4.4-.6 7.4-3.6 8-8z"/>'],
-  ["serveur", "Serveur", '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>'],
+  ["serveur", "VPS", '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>'],
   ["jetons", "Jetons", '<path d="M4 19h16M7 16v-5M12 16V6M17 16v-8"/>'],
 ];
 const BAS = ["claude", "serveur", "jetons"];  // barre du bas du téléphone
@@ -908,11 +908,8 @@ addEventListener("pageshow", e => { if(e.persisted) charger(); });
 
 /* ---------- événements ---------- */
 // le + flottant : une nouvelle conversation avec Claude, depuis n'importe quelle page
-$("#btn-idee").onclick = () => {
-  const go = () => document.querySelector("[data-cl-nouvelle]")?.click();
-  if(VUE === "claude") return go();
-  allerVers("#claude"); setTimeout(go, 120);
-};
+// 11/12 : il ouvre la fenêtre « Nouvelle conversation » par-dessus la page en cours (claude.js, CK.nouvelleConv)
+$("#btn-idee").onclick = () => CK.nouvelleConv ? CK.nouvelleConv() : allerVers("#claude");
 /* ordinateur : menu réductible, raccourcis clavier comme un logiciel */
 function appliquerCote(){
   let r = false; try{ r = localStorage.getItem("ck-cote") === "replie"; }catch(e){}

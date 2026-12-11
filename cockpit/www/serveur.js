@@ -300,8 +300,8 @@ function rendre(){
   const alertes = m ? aFaire(m).length : 0;
   const onglets = [["sante", "Santé", "coeur", alertes], ["fichiers", "Fichiers", "dossier", 0]];
   return `<div id="srv">
-    <div class="srv-entete"><h1>Ton serveur</h1></div>
-    <div class="tabs srv-tabs" role="tablist" aria-label="Serveur">${onglets.map(([k, l, i, n]) =>
+    <div class="srv-entete"><h1>Ton VPS</h1></div>
+    <div class="tabs srv-tabs" role="tablist" aria-label="VPS">${onglets.map(([k, l, i, n]) =>
       `<button role="tab" data-srv-onglet="${k}" aria-selected="${ONGLET === k}">${ic(i, 16)}${l}${n ? ` <em class="alerte" title="${n} chose${n > 1 ? "s" : ""} à faire">${n}</em>` : ""}</button>`).join("")}</div>
     ${ONGLET === "fichiers" ? vueFichiers() : vueEtat(m, D)}
   </div>`;

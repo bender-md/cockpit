@@ -95,6 +95,7 @@ let NOUVELLE = location.hash === "#claude" && !!history.state?.clNouv && TEL();
 let SUIT = true, GESTE = 0;  // le fil suit la fin tant que l'utilisateur ne remonte pas lui-même
 let CONVS = null, ETAT = null, COURANTE = lireLocal("ck-claude-conv") || "", META = null, EVTS = [], ERREUR = "";
 let FILE = [];  // messages envoyés pendant que Claude travaille : ils attendent leur tour sur le serveur (file.json)
+let NOUV_F = false, NOUV_CHOIX = false, NOUV_GARDE = null, NOUV_BROUILLON = "";  // fenêtre « Nouvelle conversation » (plus bas)
 let PIECES = [];  // ce qui part avec le message : images {type, data (base64), apercu} et fichiers {fichier: true, nom, type, data}
 /* 04/12 : dans « Plusieurs fenêtres », chaque fenêtre garde son brouillon à part (clé + adresse) et l'écrit en partant :
    le Recharger du haut recharge aussi les fenêtres sans perdre ce qu'on y tapait. */
@@ -859,7 +860,7 @@ async function transcrireMicro(){
   BROUILLON = g + ajout + d;
   if(t){ t.value = BROUILLON; t.dispatchEvent(new Event("input")); try{ t.setSelectionRange(pos + ajout.length, pos + ajout.length); }catch(e){} }
   // 04/12 : le bouton envoyer pendant l'écoute = transcrire puis envoyer tout de suite, sans relecture
-  if(envoi) return envoyer(BROUILLON);
+  if(envoi) return (NOUV_F ? envoyerNouvelle : envoyer)(BROUILLON);
   CK.toast(`Dicté (${(r.ms / 1000).toFixed(1)} s)`);
 }
 /* 08/12 (demande : « lorsqu'il y a un mot que tu ne comprends pas, rajoute une fenêtre : j'ai entendu ça dans cette phrase,
@@ -1150,7 +1151,7 @@ function rendre(){
       ${ERREUR ? `<div class="cl-info rouge">${esc(ERREUR)}</div>` : ""}
       ${COURANTE ? `<div class="cl-avh-zone" id="cl-avh">${ligneAvanceHaut()}</div>` : ""}
       ${COURANTE ? `<div class="cl-defile" id="cl-defile"><div class="cl-fil" id="cl-fil">${rendreEvts()}</div></div><button class="cl-vers-bas" data-cl-bas hidden aria-label="Aller au dernier message">${ic2("bas", 22, "currentColor", 2.2)}</button>` : `<div class="cl-idees">${["Qu'est-ce qui a planté sur le serveur cette nuit ?", "Combien de place reste-t-il sur le disque ?", "Explique-moi ce qui tourne sur ce serveur"].map(t => `<button data-cl-idee>${esc(t)}</button>`).join("")}</div>`}
-      <div class="cl-socle" id="cl-socle">${composer()}</div>
+      <div class="cl-socle" id="cl-socle">${NOUV_F ? "" : composer()}</div>
       ${COURANTE ? "" : `<div class="cl-liste-tel cl-liste">${blocListe()}</div>`}
     </section></div>`;
 }
@@ -1227,6 +1228,59 @@ function feuilleChoix(quoi){
 function majPuces(){ const p = document.querySelector(".cl-puces"); if(p){ const n = puces(); if(p.outerHTML !== n){ p.outerHTML = n; brancherPuces(); } } }
 function brancherPuces(){ document.querySelectorAll("[data-cl-choix]").forEach(b => b.onclick = () => feuilleChoix(b.dataset.clChoix)); }
 
+/* ---------- fenêtre « Nouvelle conversation » (11/12, demande : « le bouton plus en bas, que ça ouvre un pop-up pour commencer
+   une nouvelle conversation ») : le + rond (toutes les pages) et « Nouvelle » de la liste (téléphone) ouvrent une fenêtre
+   CK.ouvrirFeuille (poignée + ×) avec la même zone de saisie que l'écran Claude (composer + brancherSaisie : trombone, micro,
+   modèle/effort/compte, envoyer). Pendant ce temps, l'écran Claude n'a pas de zone de saisie (NOUV_F : une seule, mêmes id) ;
+   le brouillon de la conversation ouverte est mis de côté puis rendu. Envoyer = POST claude/message sans id, puis #claude:<id>. */
+function ouvrirNouvelle(reprise){
+  if(!reprise){ NOUV_GARDE = {brouillon: BROUILLON, pieces: PIECES}; BROUILLON = NOUV_BROUILLON; PIECES = []; }
+  NOUV_F = true; NOUV_CHOIX = false;
+  const socle = document.getElementById("cl-socle"); if(socle) socle.innerHTML = "";  // l'écran Claude rend sa zone de saisie à la fenêtre
+  CK.ouvrirFeuille(`<h3 class="cl-nf-titre">Nouvelle conversation</h3><div class="cl-nf">${composer()}</div>`, "cl:nouvelle");
+  const t = document.getElementById("cl-texte");
+  t.placeholder = "Demande quelque chose à Claude…";
+  brancherSaisie(envoyerNouvelle);
+  // une puce (modèle, effort, compte, mode) ouvre sa propre fenêtre : à sa fermeture, on revient ici avec le brouillon
+  CK.$("#feuille").querySelectorAll("[data-cl-choix]").forEach(b => b.onclick = () => { NOUV_CHOIX = true; feuilleChoix(b.dataset.clChoix); });
+  // le curseur dedans tout de suite (dans le même toucher : sur iPhone, le clavier s'ouvre seulement ainsi)
+  try{ t.focus({preventScroll: true}); const n = t.value.length; t.setSelectionRange(n, n); }catch(e){}
+}
+function finNouvelle(){  // la fenêtre est fermée (×, tirée vers le bas, retour, envoyée) : le brouillon de la conversation revient
+  NOUV_F = false;
+  if(NOUV_GARDE){ BROUILLON = NOUV_GARDE.brouillon; PIECES = NOUV_GARDE.pieces; NOUV_GARDE = null; }
+  if(document.getElementById("cl")) CK.rendre();
+}
+{
+  const obs = new MutationObserver(() => {
+    if(!NOUV_F) return;
+    const v = CK.$("#voile"), cle = CK.$("#feuille").dataset.cle;
+    if(!v.hidden && cle !== "cl:nouvelle") NOUV_CHOIX = true;  // une autre fenêtre par-dessus (modèle, mot douteux…) : on reviendra
+    if(!v.hidden) return;
+    if(NOUV_CHOIX) return setTimeout(() => { if(NOUV_F && CK.$("#voile").hidden) ouvrirNouvelle(true); }, 380);  // après le retour de l'historique
+    NOUV_BROUILLON = BROUILLON; finNouvelle();
+  });
+  obs.observe(document.getElementById("voile"), {attributes: true, attributeFilter: ["hidden"]});
+  obs.observe(document.getElementById("feuille"), {attributes: true, attributeFilter: ["data-cle"]});
+}
+async function envoyerNouvelle(texte){
+  texte = (texte || "").trim();
+  if((!texte && !PIECES.length) || ENVOI) return;
+  ENVOI = true;
+  const b = document.querySelector("#feuille .cl-envoyer"); if(b) b.disabled = true;
+  const images = PIECES.filter(p => !p.fichier).map(p => ({type: p.type, data: p.data}));
+  const fichiers = PIECES.filter(p => p.fichier).map(p => ({nom: p.nom, type: p.type, data: p.data}));
+  if(images.length + fichiers.length) CK.toast(images.length + fichiers.length > 1 ? `Envoi de ${images.length + fichiers.length} pièces jointes…` : "Envoi de la pièce jointe…");
+  const r = await CK.poster("claude/message", {texte, images, fichiers, mode: REGLAGES.mode, modele: REGLAGES.modele, effort: REGLAGES.effort, compte: REGLAGES.compte});
+  ENVOI = false;
+  if(!r.ok || !r.id){ CK.toast(r.erreur || "Envoi impossible"); if(b) b.disabled = false; return; }
+  apprendreDictee(texte);
+  BROUILLON = ""; PIECES = []; NOUV_BROUILLON = ""; NOUV_GARDE = null; LISTE_LUE = 0;
+  const t = document.getElementById("cl-texte"); if(t) t.blur();
+  CK.allerVers("#claude:" + r.id);  // ferme la fenêtre puis ouvre la conversation créée (retour = la liste)
+}
+CK.nouvelleConv = ouvrirNouvelle;
+
 /* ---------- mise à jour sans tout redessiner (le brouillon et le défilement restent) ---------- */
 // met à jour un bloc sans le redessiner : seuls les morceaux qui ont changé sont remplacés
 // (avant : tout le fil était refait toutes les 1,5 s, la roue repartait de zéro et l'écran scintillait)
@@ -1268,8 +1322,8 @@ function rafraichirFil(){
   const enBas = SUIT || presDuBas();
   majDouce(fil, rendreEvts());
   majListesVisibles(); majCtx(); majAvanceHaut();
-  const b = document.querySelector(".cl-envoyer"); if(b) b.disabled = ENVOI;
-  const t = document.getElementById("cl-texte"); if(t) t.placeholder = enCours() ? "Écris : Claude le lira à sa prochaine étape" : "Réponds à Claude…";
+  const b = !NOUV_F && document.querySelector(".cl-envoyer"); if(b) b.disabled = ENVOI;
+  const t = !NOUV_F && document.getElementById("cl-texte"); if(t) t.placeholder = enCours() ? "Écris : Claude le lira à sa prochaine étape" : "Réponds à Claude…";
   majPuces(); brancherFil();
   if(enBas){ versLeBas(); requestAnimationFrame(versLeBas); }
 }
@@ -1368,6 +1422,7 @@ function brancherFil(){
       t.value = ""; t.dispatchEvent(new Event("input")); t.focus({preventScroll: true}); };
   });
   document.querySelectorAll("[data-cl-nouvelle]").forEach(b => b.onclick = () => {
+    if(TEL()) return ouvrirNouvelle();  // 11/12 : téléphone → la fenêtre « Nouvelle conversation » (comme le + rond)
     ouvrir("");
     if(TEL()){ NOUVELLE = true; if(!history.state?.clNouv) history.pushState({clNouv: 1}, "", "#claude"); }  // téléphone : l'écran « nouvelle conversation », retour = la liste
     else history.replaceState(null, "", "#claude");
@@ -1535,16 +1590,46 @@ function brancher(){
   const att = CK.EN_ATTENTE;
   if(att.claude !== undefined){ if(att.claude !== COURANTE) ouvrir(att.claude); delete att.claude; }
   brancherFil(); brancherPuces(); brancherPartages(); majPartages(); brancherOubliees(); majOubliees();
-  const t = document.getElementById("cl-texte"), f = document.getElementById("cl-form");
+  if(!NOUV_F) brancherSaisie(envoyer);
+  const t = document.getElementById("cl-texte"), ajuster = () => { if(t){ t.style.height = "auto"; t.style.height = Math.min(220, t.scrollHeight) + "px"; } };
+  brancherTete(t, ajuster);
+  if(!CONVS || (COURANTE && !META)){
+    if(!CHARGEMENT){ CHARGEMENT = true; (async () => {
+      if(!CONVS) await lireListe();
+      // 29/10 : le serveur n'a pas répondu (très occupé) : on ne montre pas une conversation vide (« Écris ton premier message »
+      // faisait croire que tout était perdu) ; un message clair, et un nouvel essai tout seul toutes les 5 s
+      if(COURANTE && !META && !(await lireConv()) && !META){
+        const conv = COURANTE, c = (CONVS || []).find(x => x.id === conv);
+        META = {titre: c?.titre || "Conversation", statut: "?", indispo: true, lien: c?.lien}; ERREUR = "";
+        setTimeout(() => { if(COURANTE === conv && META?.indispo){ META = null; CK.rendre(); } }, 5000);
+      }
+      CHARGEMENT = false; CK.rendre(); if(COURANTE) basTotal(); })(); }
+    return;
+  }
+  // 04/11 (ordinateur) : à l'ouverture d'une conversation, le curseur est déjà dans la zone de saisie ; pas sur téléphone (le
+  // clavier s'ouvrirait et cacherait la moitié de la réponse), ni si une fenêtre est ouverte ou qu'un autre champ est actif
+  if(ORDI() && COURANTE && META && !META.indispo && FOCUS_POUR !== COURANTE){
+    FOCUS_POUR = COURANTE;
+    const a = document.activeElement;
+    if(CK.$("#voile").hidden && !(a && a !== t && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) try{ t.focus({preventScroll: true}); }catch(x){}
+  }
+  suivre();
+}
+
+// la zone de saisie (texte, trombone, micro, puces, envoyer) : celle de l'écran Claude, ou celle de la fenêtre « Nouvelle conversation »
+// (une seule à la fois dans la page : mêmes id) ; envoi = envoyer (conversation ouverte) ou envoyerNouvelle (fenêtre)
+function brancherSaisie(envoi){
+  const t = document.getElementById("cl-texte"), f = document.getElementById("cl-form"); if(!t || !f) return;
+
   const ajuster = () => { t.style.height = "auto"; t.style.height = Math.min(220, t.scrollHeight) + "px"; };
   t.oninput = () => { BROUILLON = t.value; ajuster(); };
   t.onkeydown = e => {
-    if(e.key === "Enter" && !e.isComposing && (e.metaKey || e.ctrlKey || (!e.shiftKey && ORDI()))){ e.preventDefault(); envoyer(t.value); }
+    if(e.key === "Enter" && !e.isComposing && (e.metaKey || e.ctrlKey || (!e.shiftKey && ORDI()))){ e.preventDefault(); envoi(t.value); }
     // 04/11 (ordinateur) : Échap dans la saisie vide = on la quitte (comme les champs de l'appli Claude) ; avec un brouillon, rien
     // ne se passe (pas de brouillon perdu ni de conversation fermée par mégarde)
     else if(e.key === "Escape" && !e.isComposing && !t.value.trim() && !PIECES.length){ e.preventDefault(); t.blur(); }
   };
-  f.onsubmit = e => { e.preventDefault(); if(DICTEE.etat === "ecoute"){ DICTEE.envoi = true; return DICTEE.rec.stop(); } if(DICTEE.etat === "transcrit") return; envoyer(t.value); };
+  f.onsubmit = e => { e.preventDefault(); if(DICTEE.etat === "ecoute"){ DICTEE.envoi = true; return DICTEE.rec.stop(); } if(DICTEE.etat === "transcrit") return; envoi(t.value); };
   f.onclick = e => { if(e.target === f || e.target.closest(".cl-pieces:empty")) t.focus(); };  // toucher le bord de la zone de saisie l'active aussi
   document.getElementById("cl-fichier").onchange = e => { ajouterPieces(e.target.files); e.target.value = ""; try{ t.focus({preventScroll: true}); }catch(x){} };
   // toucher le trombone ne doit pas fermer le clavier (29/10) : on garde le focus dans la zone de saisie, et on ouvre le choix
@@ -1582,6 +1667,8 @@ function brancher(){
   f.ondrop = e => { e.preventDefault(); f.classList.remove("depose"); ajouterPieces(e.dataTransfer.files); };
   majApercus();
   ajuster(); CK.socle();
+}
+function brancherTete(t, ajuster){
   // ‹ : revient à l'écran d'où on venait (liste, fiche d'un projet, Journée…) ; sinon à la liste des conversations
   // ‹ : toujours la liste des conversations Claude (l'étape « liste » est mise juste avant chaque conversation dans l'historique)
   const plie = document.querySelector("[data-cl-plie-liste]");
@@ -1594,28 +1681,7 @@ function brancher(){
   // recharge toute la page : récupère la dernière version du Cockpit (le brouillon est gardé)
   const rech = document.querySelector("[data-cl-recharger]"); if(rech) rech.onclick = recharger;
   const mt = document.querySelector("[data-cl-menu-tete]"); if(mt) mt.onclick = () => feuilleConv(COURANTE, true);
-  document.querySelectorAll("[data-cl-idee]").forEach(b => b.onclick = () => { BROUILLON = b.textContent.replace(/…$/, " "); t.value = BROUILLON; t.focus(); ajuster(); });
-  if(!CONVS || (COURANTE && !META)){
-    if(!CHARGEMENT){ CHARGEMENT = true; (async () => {
-      if(!CONVS) await lireListe();
-      // 29/10 : le serveur n'a pas répondu (très occupé) : on ne montre pas une conversation vide (« Écris ton premier message »
-      // faisait croire que tout était perdu) ; un message clair, et un nouvel essai tout seul toutes les 5 s
-      if(COURANTE && !META && !(await lireConv()) && !META){
-        const conv = COURANTE, c = (CONVS || []).find(x => x.id === conv);
-        META = {titre: c?.titre || "Conversation", statut: "?", indispo: true, lien: c?.lien}; ERREUR = "";
-        setTimeout(() => { if(COURANTE === conv && META?.indispo){ META = null; CK.rendre(); } }, 5000);
-      }
-      CHARGEMENT = false; CK.rendre(); if(COURANTE) basTotal(); })(); }
-    return;
-  }
-  // 04/11 (ordinateur) : à l'ouverture d'une conversation, le curseur est déjà dans la zone de saisie ; pas sur téléphone (le
-  // clavier s'ouvrirait et cacherait la moitié de la réponse), ni si une fenêtre est ouverte ou qu'un autre champ est actif
-  if(ORDI() && COURANTE && META && !META.indispo && FOCUS_POUR !== COURANTE){
-    FOCUS_POUR = COURANTE;
-    const a = document.activeElement;
-    if(CK.$("#voile").hidden && !(a && a !== t && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) try{ t.focus({preventScroll: true}); }catch(x){}
-  }
-  suivre();
+  document.querySelectorAll("[data-cl-idee]").forEach(b => b.onclick = () => { if(!t) return; BROUILLON = b.textContent.replace(/…$/, " "); t.value = BROUILLON; t.focus(); ajuster(); });
 }
 
 /* ---------- style de la section ---------- */
@@ -1880,6 +1946,11 @@ html.sombre .cl-av-rail i{background:var(--citron)}
 .cl-composer{position:relative;background:var(--blanc);border:1px solid var(--trait);border-radius:26px;padding:12px 12px 10px 16px;box-shadow:0 14px 34px rgba(40,40,30,.12);display:flex;flex-direction:column;gap:8px}
 .cl-composer textarea{border:0;background:none;font:inherit;font-size:16px;line-height:1.45;resize:none;padding:2px 0;outline:none;max-height:220px;width:100%}
 .cl-barre{display:flex;align-items:center;gap:8px}
+/* fenêtre « Nouvelle conversation » (11/12) : la même zone de saisie, plus haute, posée dans la fenêtre */
+.feuille .cl-nf .cl-composer{box-shadow:none}
+.feuille .cl-nf .cl-composer textarea{border:0;border-radius:0;padding:2px 0;background:none;resize:none;min-height:132px;max-height:40vh;overflow-y:auto}
+html.ck-clavier .feuille .cl-nf .cl-composer textarea{min-height:84px;max-height:calc(var(--ck-vv-h,100vh) - 230px)}
+.feuille .cl-nf-titre{margin-top:-6px!important}
 .cl-puces{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.cl-puces::-webkit-scrollbar{display:none}
 .cl-puce{flex:none;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--trait);background:var(--blanc2);border-radius:999px;padding:6px 10px;font:inherit;font-size:13px;color:var(--encre);white-space:nowrap}
 .cl-puce svg:last-child{opacity:.5}.cl-puce .ct{display:none}
