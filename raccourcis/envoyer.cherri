@@ -1,7 +1,7 @@
 /*
 « Envoyer au Cockpit » : l'AirDrop maison. Dans Partager (iPhone et Mac) et en Action rapide du Finder.
 Chaque élément part en corps brut sur POST <Cockpit>/claude/partage?nom=<nom du fichier> ;
-il attend ensuite dans l'écran Claude du Cockpit (bouton Joindre). Lancé seul : dernière capture d'écran ou un fichier.
+il attend ensuite dans l'écran Claude du Cockpit (bouton Joindre). Lancé seul : ce qui est copié (presse-papiers, 16/12), dernière capture d'écran ou un fichier.
 Réponse du Cockpit : {"ok": true, "nom": …} ou {"ok": false, "erreur": "…"}.
 */
 #define name Envoyer au Cockpit
@@ -19,6 +19,8 @@ Réponse du Cockpit : {"ok": true, "nom": …} ou {"ok": false, "erreur": "…"}
 @elements = ShortcutInput
 if !@elements {
     menu "Envoyer au Cockpit" {
+        item "Ce que j'ai copié":
+            @elements = getClipboard()
         item "Dernière capture d'écran":
             @elements = getLatestScreenshots(1)
         item "Choisir des fichiers":
@@ -27,6 +29,7 @@ if !@elements {
 }
 
 @envoyes = 0
+@nbErreurs = 0
 @erreurs = ""
 for element in @elements {
     @fichier = @element
@@ -50,21 +53,24 @@ for element in @elements {
     const nomCode = urlEncode(@nom)
     // action brute : fileRequest() de Cherri n'accepte qu'un dictionnaire comme corps, ici on envoie le fichier lui-même
     const reponse = rawAction("is.workflow.actions.downloadurl", {
-        "WFURL": "__COCKPIT_URL__/claude/partage?nom={nomCode}",
+        "WFURL": "__COCKPIT_URL__/claude/partage?v=3&nom={nomCode}",
         "WFHTTPMethod": "POST",
         "WFHTTPBodyType": "File",
         "WFRequestVariable": "${@fichier}"
     })
-    const detail = getDictionary(reponse)
-    const erreur = getValue(detail, "erreur")
-    if erreur {
-        @erreurs = "{@erreurs}{@nom} : {erreur}\n"
-    } else {
+    // 16/12 (v3) : réussite lue dans le texte brut de la réponse ({"ok": true, …}) ; avant, « a une valeur » sur la clé erreur
+    // se trompait sur l'iPhone (« Pas envoyé » alors que le fichier était arrivé). En cas d'échec, la réponse brute est montrée.
+    const brut = "{reponse}"
+    if brut contains "true" {
         @envoyes += 1
+    } else {
+        @erreurs = "{@erreurs}{@nom} : {brut}\n"
+        @nbErreurs += 1
     }
 }
 
-if @erreurs {
+// 16/12 : on compte les erreurs (un texte vide passait pour « a une valeur » sur l'iPhone → « Pas envoyé » à tort)
+if @nbErreurs > 0 {
     alert("{@erreurs}", "Pas envoyé")
 } else {
     showNotification("{@envoyes} élément(s) attend(ent) dans l'écran Claude.", "Envoyé au Cockpit ✓")

@@ -31,7 +31,7 @@ de l'agent de messagerie, de la musique, de la Touch Bar, des favoris enregistr�
 | Repli DeepSeek quand tous les comptes sont pleins | oui | non | propre à l'installation d'origine ; la vraie erreur de quota s'affiche |
 | Pièces jointes : images (réduites à 2000 px), fichiers (50 Mo, 50 par message), coller / glisser, long texte collé → .md joint | oui | oui | limite de fichier 20 → 50 Mo dans le kit |
 | Dictée dans la saisie (bille, annuler, Entrée = transcrire et envoyer, correction qui enrichit le dictionnaire) et bandeau « Remettre » des dictées ratées | oui | oui | service de dictée du kit (dictee/), servi par le Cockpit sur /dictee/ |
-| « AirDrop maison » : fichiers reçus du raccourci iPhone/Mac, bandeau + Joindre (`/claude/partage(s)`) | oui (images) | oui | élargi à tout type de fichier |
+| « AirDrop maison » : fichiers reçus du raccourci iPhone/Mac, bandeau + Joindre (`/claude/partage(s)`) | oui | oui | tout type de fichier (élargi ici le 11/12, reporté dans l'origine le 16/12) ; raccourci lancé seul : « Ce que j'ai copié ». Origine seulement (16/12) : fichier sans nom renommé d'après son contenu (nommer_partage, Haiku), et sans limite de taille (réception en flux, Joindre par référence, trombone > 20 Mo par /claude/partage?pris=1), à reporter ici |
 | Réponses rapides : bloc ```choix, ligne « 👉 À toi », boutons de secours (`choix.py`) | oui | oui | |
 | Titre automatique (Haiku), revérifié tous les 4 messages, jamais si renommé à la main (`titrer.py`) | oui | oui | |
 | « ⏱️ ≈ … » → « fini vers HH:MM », dépassement signalé | oui | oui | |

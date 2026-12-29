@@ -1006,9 +1006,9 @@ function blocPartages(){
   if(!PARTAGES.length) return "";
   const n = PARTAGES.length, images = PARTAGES.every(p => p.image), titre = p => p.titre || p.nom;
   const vignettes = PARTAGES.slice(0, 3).map(p => p.image ? `<img src="claude/partage?f=${encodeURIComponent(p.nom)}" alt="">` : `<i class="doc" title="${esc(titre(p))}">${IC_DOC}</i>`).join("");
-  const quoi = images ? (n > 1 ? `${n} images reçues` : "Image reçue") : n > 1 ? `${n} fichiers reçus` : `${titre(PARTAGES[0])}`;
+  const quoi = images ? (n > 1 ? `${n} images` : "Image reçue") : n > 1 ? `${n} fichiers` : `${titre(PARTAGES[0])}`;
   return `<div class="cl-partage"><span class="ims">${vignettes}</span>
-    <span class="t"><b>${esc(quoi)}</b><small>Reçu de ton iPhone/Mac · joins-${n > 1 ? "les" : "le"} à ton message</small></span>
+    <span class="t"><b>${esc(quoi)}</b><small>Reçu${n > 1 ? "s" : ""} de ton iPhone ou Mac</small></span>
     <button type="button" class="cl-partage-oui" data-cl-partage="joindre">Joindre</button><button type="button" class="cl-partage-non" data-cl-partage="ecarter" aria-label="Écarter">${ic2("croix", 16)}</button></div>`;
 }
 async function majPartages(force){
@@ -1829,7 +1829,7 @@ html.sombre .cl-ctx-barre.gris i{background:var(--citron)}
 .cl-moi code{background:rgba(255,255,255,.16)}
 .cl-partages:empty{display:none}
 .cl-partage{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 10px;margin-bottom:8px;border-radius:16px;background:var(--blanc2);border:1px solid var(--trait)}
-.cl-partage .ims{display:flex;flex:none}.cl-partage img{width:40px;height:40px;object-fit:cover;border-radius:10px;border:2px solid var(--blanc)}.cl-partage img+img{margin-left:-18px}
+.cl-partage .ims{display:flex;flex:none}.cl-partage i.doc{width:40px;height:40px;display:grid;place-items:center;flex:none;border-radius:10px;background:var(--blanc);color:var(--encre);border:1px solid var(--trait)}.cl-partage .ims>*+*{margin-left:-18px}.cl-partage .t b,.cl-partage .t small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cl-partage img{width:40px;height:40px;object-fit:cover;border-radius:10px;border:2px solid var(--blanc)}.cl-partage img+img{margin-left:-18px}
 .cl-partage .t{flex:1;min-width:0;display:flex;flex-direction:column}.cl-partage b{font-weight:500;font-size:14px}.cl-partage small{font-size:12px;color:var(--gris)}
 .cl-partage-oui{flex:none;min-height:40px;padding:0 16px;border:0;border-radius:999px;background:var(--citron);color:var(--sur-citron);font:inherit;font-size:14px;font-weight:500}
 .cl-partage-non{flex:none;width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--gris)}
@@ -2025,7 +2025,7 @@ html.ck-clavier .feuille .cl-nf .cl-composer textarea{min-height:84px;max-height
 .cl-composer[data-dictee="ecoute"] .cl-partages,.cl-composer[data-dictee="transcrit"] .cl-partages{display:none}
 .cl-oubliee .ic{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:var(--blanc);color:var(--encre)}
 .cl-oubliee small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media(max-width:400px){.cl-oubliee .ic{display:none}.cl-oubliee .cl-partage-oui{padding:0 14px}}
+@media(max-width:400px){.cl-partage .ims>*:nth-child(3){display:none}.cl-oubliee .ic{display:none}.cl-oubliee .cl-partage-oui{padding:0 14px}}
 .cl-onde{flex:1;min-width:0;height:64px;display:flex;align-items:center;justify-content:center;gap:12px}
 .cl-bille-b{--lueur:4px;flex:none;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--citron) 35%,var(--blanc)) 0,var(--citron) 58%);
   box-shadow:0 0 0 var(--lueur) color-mix(in srgb,var(--citron) 22%,transparent);transition:transform .05s linear,box-shadow .05s linear}

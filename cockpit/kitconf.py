@@ -10,6 +10,7 @@ DEFAUTS = {
     "COCKPIT_HOME": "/opt/cockpit", "COCKPIT_DATA": "/var/lib/cockpit", "COCKPIT_ESPACE": "/root/espace-claude",
     "COCKPIT_URL": "", "COCKPIT_PRENOM": "", "PORT_COCKPIT": "9131", "PORT_JETONS": "9130", "PORT_DICTEE": "9151",
     "CLAUDE_BIN": "/opt/cockpit/claude/bin/claude", "CLAUDE_VRAI": "/root/.local/bin/claude",
+    "COCKPIT_FORFAIT": "pro",
     "COCKPIT_UNITE": "cockpit-claude",  # préfixe des unités systemd des tours Claude
 }
 
@@ -56,3 +57,8 @@ def env_tour():
     """Les réglages à transmettre à un tour Claude lancé par systemd-run (il ne relit pas l'environnement du Cockpit)."""
     cles = list(DEFAUTS) + ["COCKPIT_ENV"]
     return {k: get(k) for k in cles if get(k)}
+
+# Abonnement Claude : « pro » (≈ 20 €, petit quota) ou « max » (≈ 100 € et plus). « pro » = mode économe : Sonnet par défaut, effort moyen,
+# contexte résumé plus tôt, petits appels d'IA de confort réduits. Se change dans /etc/cockpit/cockpit.env (COCKPIT_FORFAIT), voir forfait.sh.
+FORFAIT = get("COCKPIT_FORFAIT").strip().lower()
+ECONOME = FORFAIT != "max"
