@@ -2,8 +2,8 @@
 
 But : que la dictée écrive juste les mots de l'utilisateur (noms de gens, clients, marques, outils, jargon). Le serveur de
 dictée lit `$COCKPIT_DATA/dictee/contexte/mots.json` à chaque dictée (sans redémarrer) et donne ces mots :
-- à Whisper (Groq), en indice, limité à ≈ 450 caractères (les mots appris des corrections d'abord, puis les plus fréquents) ;
-- à Claude Haiku, qui nettoie le texte : jusqu'à 300 mots avec leur courte description ;
+- à Whisper (Groq, si la clé est posée), en indice, limité à ≈ 450 caractères (les mots appris des corrections d'abord, puis les plus fréquents) ;
+- à l'IA qui corrige le texte (gpt-oss chez Groq ou Claude Haiku) : jusqu'à 300 mots avec leur courte description ;
 - aux doutes « Tu voulais dire… ? » : un mot de la liste n'est plus demandé.
 
 Commande unique (code dans `/opt/cockpit/dictee/contexte/`, données dans `/var/lib/cockpit/dictee/contexte/`) :

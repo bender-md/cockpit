@@ -331,6 +331,9 @@ function boutonAct(act, cle){
   const occ = act === "sauve" && Date.now() < EN_COURS.sauvegarde;
   return `<button class="btn" data-srv-act="${act}"${cle ? ` data-srv-cle="${cle}"` : ""} ${occ ? "disabled" : ""}>${ic(B[0], 15)}<span class="long">${occ ? "Sauvegarde…" : B[1]}</span><span class="court">${occ ? "…" : B[2]}</span></button>`;
 }
+// une mise à jour de sécurité programmée (installation automatique du matin) n'est pas « à faire »
+const majAFaire = mj => mj.a_faire ?? mj.securite ?? 0;
+const majPrevue = mj => mj.prevue ? `prévue ${new Date(mj.prevue * 1000).toDateString() === new Date().toDateString() ? "aujourd'hui" : "demain"} vers ${heure(mj.prevue)}` : "";
 // tout ce qui demande une action, du plus urgent au moins urgent : {ton, titre, sous, act, cle}
 function aFaire(m){
   const r = [], now = Date.now() / 1000, ech = m.echecs || [], mj = m.maj || {};
@@ -338,14 +341,14 @@ function aFaire(m){
   if(ech.length) r.push({ton: "rouge", titre: (ech.length > 1 ? "Services en panne : " : "Service en panne : ") + ech.map(esc).join(", "), sous: "arrêté : Claude peut regarder pourquoi et le relancer", act: "panne"});
   if(memP != null && memP >= 90) r.push({ton: "rouge", titre: `Mémoire saturée (${Math.round(memP)} %)`, sous: m.conso?.[0] ? `${esc(m.conso[0][0])} en tête (${mo(m.conso[0][1])})` : "", act: "claude", cle: "memoire"});
   if((dqP != null && dqP >= 85) || (j != null && j < 14)){
-    const rec = recuperable(m);
+    // 29/12 : la ligne dit ce qui compte (place libre, quand ce sera plein) ; les caches jetables sont dans la consigne du bouton Ménage
     r.push({ton: dqP >= 85 ? "rouge" : "ambre", titre: dqP >= 85 ? `Disque presque plein (${Math.round(dqP)} %)` : `Disque plein dans ~${j} j`,
-      sous: rec.total ? `${go(rec.total)} récupérables sans rien perdre (caches)` : `${go(m.disque_libre)} libres`, act: "menage"});
+      sous: `${go(m.disque_libre)} libres${dqP >= 85 && j != null && j <= 730 ? ` · plein dans ~${j > 60 ? Math.round(j / 30) + " mois" : j + " j"}` : ""}`, act: "menage"});
   }
   const ko = (m.services || []).filter(x => !x.ok && !ech.includes(x.nom) && !ech.includes(x.nom + ".service"));
   if(ko.length) r.push({ton: "rouge", titre: (ko.length > 1 ? "Services arrêtés : " : "Service arrêté : ") + ko.map(x => esc(x.nom)).join(", "), sous: "Claude peut regarder pourquoi et le relancer", act: "claude", cle: "services"});
   if(m.redemarrage) r.push({ton: "ambre", titre: "Redémarrage nécessaire", sous: "après une mise à jour · tout est coupé ~1 min", act: "redem"});
-  if(mj.securite) r.push({ton: "ambre", titre: pluriel(mj.securite, "mise") + " à jour de sécurité", sous: `${mj.total} en attente en tout`, act: "claude", cle: "maj"});
+  if(majAFaire(mj)) r.push({ton: "ambre", titre: pluriel(majAFaire(mj), "mise") + " à jour de sécurité", sous: mj.a_faire != null ? "l'installation automatique ne l'a pas faite" : `${mj.total} en attente en tout`, act: "claude", cle: "maj"});
   // sauvegarde (seulement si elle a été activée) : ratée, ou plus de 30 h sans réussite
   const sv = m.sauvegarde_option;
   if(sv?.active && (sv.erreur || !sv.le || now - sv.le >= 30 * 3600))
@@ -374,7 +377,7 @@ function verdict(m, D){
     const c = m.conteneurs, so = m.sauvegarde_option;
     const ok = ["aucune panne", sv.length ? `services ${sv.filter(x => x.ok).length}/${sv.length}` : "", c ? `Docker ${c.en_marche}/${c.total}` : "",
       so?.active && so.le ? "sauvegarde faite" : "",
-      mj.total ? `${pluriel(mj.total, "mise")} à jour sans urgence` : mj.total === 0 ? "système à jour" : "",
+      mj.total ? `${pluriel(mj.total, "mise")} à jour ${majPrevue(mj) || "sans urgence"}` : mj.total === 0 ? "système à jour" : "",
       j == null ? "" : j > 730 ? "disque stable" : `disque plein dans ~${j > 60 ? Math.round(j / 30) + " mois" : j + " j"}`].filter(Boolean).join(" · ");
     return `<section class="bloc verre srv-verdict" aria-label="État du serveur"><span class="pt" style="background:${TONS.vert}"></span>
       <span class="txt"><b>Rien à faire · tout va bien</b><small>${esc(quand)} · ${esc(ok)}</small></span></section>`;
@@ -448,10 +451,10 @@ function pliable(cle, ton, titre, phrase, corps){
 // « Le reste » : mises à jour, redémarrage, pannes, services du Cockpit, trafic, la machine
 function blocReste(m){
   const mj = m.maj || {}, ech = m.echecs || [], now = Date.now() / 1000, L = [];
-  if(mj.total != null) L.push(pliable("maj", mj.securite ? "ambre" : mj.total ? "gris" : "vert", "Mises à jour du système",
-    (mj.total ? `${mj.total} en attente${mj.securite ? `, dont ${mj.securite} de sécurité` : ", sans urgence"}` : "tout est à jour") + (mj.t ? " · vérifié à " + heure(mj.t) : ""),
-    `<p>${mj.total ? `${pluriel(mj.total, "mise")} à jour en attente${mj.securite ? `, dont ${mj.securite} de sécurité` : " (aucune de sécurité)"}.` : "Rien en attente, aucune mise à jour de sécurité."}${mj.t ? ` Vérifié ${esc(CK.depuis(mj.t))}.` : ""}</p>
-     ${mj.securite ? boutonAct("claude", "maj") : ""}`));
+  if(mj.total != null) L.push(pliable("maj", majAFaire(mj) ? "ambre" : mj.total ? "gris" : "vert", "Mises à jour du système",
+    (mj.total ? `${mj.total} en attente${majPrevue(mj) ? ", " + majPrevue(mj) : mj.securite ? `, dont ${mj.securite} de sécurité` : ", sans urgence"}` : "tout est à jour") + (mj.t ? " · vérifié à " + heure(mj.t) : ""),
+    `<p>${mj.total ? `${pluriel(mj.total, "mise")} à jour en attente${mj.securite ? `, dont ${mj.securite} de sécurité` : " (aucune de sécurité)"}.${majPrevue(mj) ? ` Installation automatique ${majPrevue(mj)}, rien à faire.` : ""}` : "Rien en attente, aucune mise à jour de sécurité."}${mj.t ? ` Vérifié ${esc(CK.depuis(mj.t))}.` : ""}</p>
+     ${majAFaire(mj) ? boutonAct("claude", "maj") : ""}`));
   L.push(pliable("redem", m.redemarrage ? "ambre" : "vert", "Redémarrage", m.redemarrage ? "nécessaire (après une mise à jour)" : "pas nécessaire",
     `<p>${m.redemarrage ? "Une mise à jour demande de redémarrer le serveur." : "À faire seulement si quelque chose est bloqué."} Il faut taper « redémarrer » pour confirmer ; tout est coupé environ 1 minute.</p>${boutonAct("redem")}`));
   L.push(pliable("pannes", ech.length ? "rouge" : "vert", "Services en panne", ech.length ? ech.map(esc).join(", ") : "aucun",
@@ -757,9 +760,11 @@ function majFichiers(){
 }
 async function allerA(chemin, remonter){
   F.charge = true; F.erreur = ""; if(!F.liste) F.chemin = chemin;
+  const n = F.nAller = (F.nAller || 0) + 1;  // 15/12 : seule la dernière demande compte (un dossier lent ne doit pas être écrasé par un plus rapide demandé avant)
   majFichiers();
   let r;
   try{ r = await fetch(lienF("", chemin), {cache: "no-store"}).then(x => x.json()); }catch(e){ r = {erreur: "lecture impossible (réseau)"}; }
+  if(n !== F.nAller) return;
   F.charge = false;
   if(!r.ok){
     if(chemin !== "/root"){ CK.toast(`${chemin} : ${r.erreur || "lecture impossible"}`); return allerA("/root", remonter); }
@@ -922,7 +927,7 @@ function brancher(){
   const z = document.getElementById("srv"); if(!z) return;
   z.querySelectorAll("[data-srv-onglet]").forEach(b => b.onclick = () => { if(ONGLET !== b.dataset.srvOnglet){ ONGLET = b.dataset.srvOnglet; F.panneau = F.menuTri = false; redessiner(); } });
   z.querySelectorAll("[data-srv-periode]").forEach(b => b.onclick = () => { PERIODE = b.dataset.srvPeriode; redessiner(); });
-  z.querySelectorAll("[data-srv-dossier]").forEach(b => b.onclick = () => { ONGLET = "fichiers"; redessiner(); allerA(b.dataset.srvDossier, true); scrollTo(0, 0); });
+  z.querySelectorAll("[data-srv-dossier]").forEach(b => b.onclick = () => { ONGLET = "fichiers"; if(!F.liste) F.chemin = b.dataset.srvDossier; redessiner(); allerA(b.dataset.srvDossier, true); scrollTo(0, 0); });
   // lignes repliables : on garde lesquelles sont ouvertes
   z.querySelectorAll("details[data-srv-pl]").forEach(d => d.addEventListener("toggle", () => { d.open ? OUVERTS.add(d.dataset.srvPl) : OUVERTS.delete(d.dataset.srvPl); }));
   const ACTS = {panne: b => demanderClaude(b), claude: b => demanderClaudePoint(b, b.dataset.srvCle), menage: b => faireMenage(b), redem: () => ouvrirRedemarrage(), sauve: () => sauvegarder(), activer: b => activerSauvegarde(b)};

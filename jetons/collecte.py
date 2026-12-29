@@ -5,7 +5,10 @@
       lit, pour chaque compte Claude (comptes.json du module claude/, sinon /root/.claude seul) :
       - les journaux de Claude Code (<dossier>/projects/**/*.jsonl) → jetons, coût estimé, conversations ;
       - le quota de l'abonnement (session 5 h, semaine, remise à zéro) ;
-      puis écrit $COCKPIT_DATA/jetons/data.json (servi par serveur.py).
+      puis écrit $COCKPIT_DATA/jetons/data.json (servi par serveur.py). Ce qui a été lu dans un journal est gardé dans
+      memoire-lecture.sqlite tant que le journal n'a pas changé.
+  python3 collecte.py quotas
+      relit seulement les quotas (quelques secondes) et les pose dans data.json : boutons « Actualiser » et ↻.
 
 Bibliothèque standard uniquement. Les journaux sont ouverts en lecture seule.
 JETONS_LECTURE_SEULE=1 : n'écrit RIEN dans les dossiers des comptes (pas de renouvellement de connexion,
@@ -13,12 +16,16 @@ pas de cache de quota dans le dossier) : sert aux essais sur un compte qu'on ne 
 """
 import argparse
 import collections
+import contextlib
+import fcntl
 import glob
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
+import zlib
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -184,61 +191,126 @@ def texte_utilisateur(o):
     return c
 
 
-def lire_claude_code(racine, plateforme, cumul, compte):
-    """Lit tous les journaux d'un dossier de compte ; chaque appel est rangé sous le nom de ce compte."""
-    vus = set()
-    for f in glob.glob(os.path.join(racine, "**", "*.jsonl"), recursive=True):
-        titres = {}
+DEJA_LUS = set()  # journaux déjà lus (chemin réel) : les comptes partagent le dossier des conversations de l'écran Claude
+
+
+class MemoireLecture:
+    """Ce qui a été lu dans un journal est gardé ici tant que le fichier n'a pas changé (taille + date). Fichier jetable : supprimé,
+    il se refait tout seul à la collecte suivante (plus longue)."""
+
+    def __init__(self, chemin):
+        self.c = sqlite3.connect(chemin, timeout=30)
+        self.c.execute("create table if not exists lus (cle text primary key, taille int, modif int, contenu blob)")
+        self.vues, self.relus, self.dernier = set(), 0, time.time()
+
+    def lire(self, cle, st):
+        self.vues.add(cle)
+        r = self.c.execute("select contenu from lus where cle=? and taille=? and modif=?", (cle, st.st_size, st.st_mtime_ns)).fetchone()
+        return json.loads(zlib.decompress(r[0])) if r else None
+
+    def garder(self, cle, st, contenu):
+        self.relus += 1
+        self.c.execute("insert or replace into lus values (?,?,?,?)",
+                       (cle, st.st_size, st.st_mtime_ns, zlib.compress(json.dumps(contenu).encode(), 3)))
+        if time.time() - self.dernier > 5:  # une collecte coupée en route garde ce qu'elle a déjà lu
+            self.c.commit()
+            self.dernier = time.time()
+
+    def finir(self):
+        for (cle,) in self.c.execute("select cle from lus").fetchall():
+            if cle not in self.vues:
+                self.c.execute("delete from lus where cle=?", (cle,))
+        self.c.commit()
+        self.c.close()
+
+
+def ouvrir_memoire():
+    """La mémoire de lecture ; abîmée, elle est refaite ; impossible à ouvrir, tout est relu (None)."""
+    chemin = os.path.join(DOSSIER, "memoire-lecture.sqlite")
+    for _ in range(2):
         try:
-            fh = open(f, errors="ignore")
-        except OSError:
-            continue
-        with fh:
-            for ligne in fh:
-                if '"summary"' in ligne[:40] or ('"type":"user"' in ligne and '"usage"' not in ligne):
-                    try:
-                        o = json.loads(ligne)
-                    except ValueError:
-                        continue
-                    sid = o.get("sessionId") or os.path.basename(f)
-                    if o.get("type") == "summary" and o.get("summary"):
-                        titres[sid] = o["summary"]
-                    elif o.get("type") == "user" and sid not in titres and not o.get("isMeta"):
-                        t = texte_utilisateur(o)
-                        if t:
-                            projet = os.path.basename(o.get("cwd") or "")
-                            titres[sid] = (f"[{projet}] " if projet else "") + t
-                    continue
-                if '"usage"' not in ligne or '"assistant"' not in ligne:
-                    continue
+            return MemoireLecture(chemin)
+        except sqlite3.OperationalError as exc:
+            print("mémoire de lecture indisponible :", exc, file=sys.stderr)
+            return None
+        except sqlite3.DatabaseError:
+            with contextlib.suppress(OSError):
+                os.remove(chemin)
+    return None
+
+
+def lire_journal(f):
+    """Réponses facturables d'un journal : [id, requête, ts, modèle, sous-agent, session, titre, jetons]."""
+    reponses, vus, titres = [], set(), {}
+    with open(f, errors="ignore") as fh:
+        for ligne in fh:
+            if '"summary"' in ligne[:40] or ('"type":"user"' in ligne and '"usage"' not in ligne):
                 try:
                     o = json.loads(ligne)
                 except ValueError:
                     continue
-                if o.get("type") != "assistant":
-                    continue
-                msg = o.get("message") or {}
-                modele = msg.get("model") or ""
-                u = msg.get("usage") or {}
-                if not u or modele.startswith("<") or not o.get("timestamp"):
-                    continue
-                cle = (msg.get("id"), o.get("requestId"))
-                if cle in vus:
-                    continue
-                vus.add(cle)
-                ts = ts_iso(o["timestamp"])
-                cc = u.get("cache_creation") or {}
-                t = dict(
-                    entree=u.get("input_tokens") or 0,
-                    sortie=u.get("output_tokens") or 0,
-                    lu=u.get("cache_read_input_tokens") or 0,
-                    ecrit=u.get("cache_creation_input_tokens") or 0,
-                    ecrit_1h=cc.get("ephemeral_1h_input_tokens") or 0,
-                )
-                usage = "Sous-agent" if o.get("isSidechain") else "Conversation"
-                cumul.ajouter(heure(ts), plateforme, modele, usage, compte=compte, **t)
                 sid = o.get("sessionId") or os.path.basename(f)
-                cumul.session(f"{compte}:{sid}", plateforme, titres.get(sid, ""), ts, ts, modele, compte=compte, **t)
+                if o.get("type") == "summary" and o.get("summary"):
+                    titres[sid] = o["summary"]
+                elif o.get("type") == "user" and sid not in titres and not o.get("isMeta"):
+                    t = texte_utilisateur(o)
+                    if t:
+                        projet = os.path.basename(o.get("cwd") or "")
+                        titres[sid] = ((f"[{projet}] " if projet else "") + t)[:200]
+                continue
+            if '"usage"' not in ligne or '"assistant"' not in ligne:
+                continue
+            try:
+                o = json.loads(ligne)
+            except ValueError:
+                continue
+            if o.get("type") != "assistant":
+                continue
+            msg = o.get("message") or {}
+            modele = msg.get("model") or ""
+            u = msg.get("usage") or {}
+            if not u or modele.startswith("<") or not o.get("timestamp"):
+                continue
+            cle = (msg.get("id"), o.get("requestId"))
+            if cle in vus:
+                continue
+            vus.add(cle)
+            cc = u.get("cache_creation") or {}
+            t = dict(
+                entree=u.get("input_tokens") or 0,
+                sortie=u.get("output_tokens") or 0,
+                lu=u.get("cache_read_input_tokens") or 0,
+                ecrit=u.get("cache_creation_input_tokens") or 0,
+                ecrit_1h=cc.get("ephemeral_1h_input_tokens") or 0,
+            )
+            sid = o.get("sessionId") or os.path.basename(f)
+            reponses.append([*cle, ts_iso(o["timestamp"]), modele, bool(o.get("isSidechain")), sid, titres.get(sid, ""), t])
+    return reponses
+
+
+def lire_claude_code(racine, plateforme, cumul, compte, memoire=None):
+    """Lit tous les journaux d'un dossier de compte ; chaque appel est rangé sous le nom de ce compte."""
+    vus = set()
+    for f in glob.glob(os.path.join(racine, "**", "*.jsonl"), recursive=True):
+        vrai = os.path.realpath(f)
+        if vrai in DEJA_LUS:
+            continue
+        DEJA_LUS.add(vrai)
+        try:
+            st = os.stat(vrai)  # avant la lecture : un journal qui grossit pendant qu'on le lit sera relu la fois suivante
+            reponses = memoire.lire(vrai, st) if memoire else None
+            if reponses is None:
+                reponses = lire_journal(vrai)
+                if memoire:
+                    memoire.garder(vrai, st, reponses)
+        except OSError:
+            continue
+        for id_msg, requete, ts, modele, annexe, sid, titre, t in reponses:
+            if (id_msg, requete) in vus:
+                continue
+            vus.add((id_msg, requete))
+            cumul.ajouter(heure(ts), plateforme, modele, "Sous-agent" if annexe else "Conversation", compte=compte, **t)
+            cumul.session(f"{compte}:{sid}", plateforme, titre, ts, ts, modele, compte=compte, **t)
 
 
 # ---------- comptes Claude ----------
@@ -288,13 +360,14 @@ def compte_echecs(dossier, pas):
 JETON_LONG_CACHE_S = 9 * 60
 
 
-def quota_jeton_long(dossier, timeout=20):
-    """Quota lu avec le jeton d'un an, au format « limits » de /api/oauth/usage, ou None."""
+def quota_jeton_long(dossier, timeout=20, forcer=False):
+    """Quota lu avec le jeton d'un an, au format « limits » de /api/oauth/usage, ou None.
+    forcer : relire tout de suite, sans la réserve de 9 min."""
     cache_f = os.path.join(dossier, ".quota-jeton-long.json")
     try:
         with open(cache_f, encoding="utf-8") as f:
             c = json.load(f)
-        if time.time() - c["t"] < JETON_LONG_CACHE_S:
+        if not forcer and time.time() - c["t"] < JETON_LONG_CACHE_S:
             return c
     except Exception:
         pass
@@ -339,7 +412,7 @@ def quota_jeton_long(dossier, timeout=20):
     return c
 
 
-def lire_compte_claude(compte):
+def lire_compte_claude(compte, forcer=False):
     dossier = compte["dossier"]
     res = {"nom": compte["nom"], "etat": "ok"}
     try:  # connexion longue durée (1 an, ajouter_compte.sh jeton) : date de fin
@@ -357,7 +430,7 @@ def lire_compte_claude(compte):
 
     def secours_jeton_long():
         # Anthropic coupe la connexion normale ~30 jours après la connexion ; le jeton d'un an prend le relais.
-        q = quota_jeton_long(dossier)
+        q = (quota_jeton_long(dossier, forcer=True) if forcer else None) or quota_jeton_long(dossier)
         if q:
             res["via_jeton_long"] = True
             return q["brut"], q["t"]
@@ -540,12 +613,12 @@ def priorite(comptes_cfg, comptes_lus, seuil):
     """Ordre de la rotation (= ordre de comptes.json) et compte en cours : le premier connecté, pas en panne
     (etat.json de l'enveloppe), dont la session et la semaine sont sous le seuil — même règle que claude/bin/claude."""
     try:
-        pannes = (json.load(open(os.path.join(DATA, "comptes", "etat.json"))).get("pannes") or {})
+        pannes = json.load(open(os.path.join(DATA, "comptes", "etat.json")))
     except Exception:
         pannes = {}
     actif = None
     for c in comptes_lus:
-        if c.get("etat") != "ok" or (pannes.get(c["nom"]) or {}).get("jusqua", 0) > time.time():
+        if c.get("etat") != "ok" or (pannes.get(c["nom"]) or {}).get("panne_jusqua", 0) > time.time():
             continue
         f = {x.get("cle"): x["pct"] for x in c.get("fenetres") or [] if not x.get("dollars")}
         semaine = max((p for k, p in f.items() if k and k.startswith("weekly")), default=0)
@@ -612,17 +685,38 @@ def historique_quota_comptes(comptes, fichier, jours=7):
 
 # ---------- commandes ----------
 
+@contextlib.contextmanager
+def verrou(nom):
+    """La collecte complète (minuteur) et la lecture rapide des quotas (bouton) peuvent tourner en même temps : jamais deux lectures
+    des comptes à la fois (deux renouvellements de connexion grilleraient le compte), ni deux écritures de data.json."""
+    os.makedirs(DOSSIER, exist_ok=True)
+    with open(os.path.join(DOSSIER, f".verrou-{nom}"), "w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        yield
+
+
+def ecrire_data(data, sortie):
+    tmp = sortie + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(data, fh, separators=(",", ":"), ensure_ascii=False)
+    os.replace(tmp, sortie)
+
+
 def construire(args):
     os.makedirs(DOSSIER, exist_ok=True)
     comptes_cfg, seuil = charger_comptes()
-    cumul = Cumul()
+    cumul, memoire = Cumul(), ouvrir_memoire()
     vus = set()
     for c in comptes_cfg:
         d = os.path.realpath(c["dossier"])
         if d in vus:
             continue
         vus.add(d)
-        lire_claude_code(os.path.join(d, "projects"), "Claude Code", cumul, c["nom"])
+        lire_claude_code(os.path.join(d, "projects"), "Claude Code", cumul, c["nom"], memoire)
+    relus = "tout"
+    if memoire:
+        relus = memoire.relus
+        memoire.finir()
     lignes, sessions = archiver(cumul.lignes(), cumul.liste_sessions(), os.path.join(DOSSIER, "archive.json"))
     sessions.sort(key=lambda x: -x["jetons"])
 
@@ -632,7 +726,8 @@ def construire(args):
         modeles.setdefault(nom, {"fournisseur": fournisseur(modele)})
         sortie.append([h, plateforme, nom, usage, e, s, lu, ec, round(appels, 2), round(cout(modele, e, s, lu, ec, ec1h), 5), compte])
 
-    comptes_claude = [lire_compte_claude(c) for c in comptes_cfg]
+    with verrou("comptes"):
+        comptes_claude = [lire_compte_claude(c) for c in comptes_cfg]
     data = {
         "genere": datetime.now(TZ).isoformat(timespec="seconds"),
         "profil": {"nom": conf("COCKPIT_PRENOM")},
@@ -646,20 +741,43 @@ def construire(args):
         "quota_comptes": historique_quota_comptes(comptes_claude, os.path.join(DOSSIER, "quota-historique.jsonl")),
         "priorite": priorite(comptes_cfg, comptes_claude, seuil),
     }
-    tmp = args.sortie + ".tmp"
-    with open(tmp, "w") as fh:
-        json.dump(data, fh, separators=(",", ":"), ensure_ascii=False)
-    os.replace(tmp, args.sortie)
-    print(f"{len(comptes_claude)} compte(s), {len(sortie)} lignes, {len(data['sessions'])} conversations → {args.sortie}")
+    with verrou("data"):
+        ecrire_data(data, args.sortie)
+    print(f"{len(comptes_claude)} compte(s), {len(sortie)} lignes, {len(data['sessions'])} conversations, journaux relus : {relus} → {args.sortie}")
+
+
+def quotas(args):
+    """Les quotas seuls, posés dans data.json : quelques secondes. L'historique des conversations reste relu par le minuteur."""
+    t0 = time.time()
+    if not os.path.exists(args.sortie):  # toute première fois
+        return construire(args)
+    comptes_cfg, seuil = charger_comptes()
+    with verrou("comptes"):
+        neufs = [lire_compte_claude(c, forcer=True) for c in comptes_cfg]
+    with verrou("data"):
+        with open(args.sortie) as fh:
+            data = json.load(fh)
+        anciens = {c.get("nom"): c for c in data.get("comptes_claude") or []}
+        # erreur passagère (réseau, Anthropic qui limite les lectures…) : on garde la dernière bonne lecture, avec son heure (lu_a) ;
+        # « à reconnecter » s'affiche tout de suite
+        passager = lambda c: str(c.get("etat") or "").startswith(("quota illisible", "renouvellement refusé"))
+        garde = lambda c: passager(c) and (anciens.get(c["nom"]) or {}).get("etat") == "ok"
+        data["comptes_claude"] = [anciens[c["nom"]] if garde(c) else c for c in neufs]
+        frais = [c for c in neufs if not garde(c)]
+        data["quota_comptes"] = historique_quota_comptes(frais, os.path.join(DOSSIER, "quota-historique.jsonl")) or data.get("quota_comptes") or {}
+        data["priorite"] = priorite(comptes_cfg, data["comptes_claude"], seuil)
+        data["quotas_lus"] = datetime.now(TZ).isoformat(timespec="seconds")
+        ecrire_data(data, args.sortie)
+    print(f"{len(frais)} compte(s) relu(s) sur {len(neufs)} en {time.time() - t0:.1f} s → {args.sortie}")
 
 
 def main():
     p = argparse.ArgumentParser()
     sp = p.add_subparsers(dest="cmd", required=True)
-    b = sp.add_parser("construire")
-    b.add_argument("--sortie", default=os.path.join(DOSSIER, "data.json"))
+    for nom in ("construire", "quotas"):
+        sp.add_parser(nom).add_argument("--sortie", default=os.path.join(DOSSIER, "data.json"))
     args = p.parse_args()
-    {"construire": construire}[args.cmd](args)
+    {"construire": construire, "quotas": quotas}[args.cmd](args)
 
 
 if __name__ == "__main__":

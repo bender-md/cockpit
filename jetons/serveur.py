@@ -6,7 +6,8 @@ Le Cockpit le montre sous /jetons/ (proxy) : la page n'utilise que des chemins r
 GET  /data.json      dernière collecte ($COCKPIT_DATA/jetons/data.json)
 GET  /dictee-stats   chiffres de la dictée (GET http://127.0.0.1:$PORT_DICTEE/stats)
                      (204 si elle ne répond pas : la carte « Dictée » se cache alors)
-POST /actualiser     relance la collecte tout de suite (bouton « Actualiser » de la page)
+POST /actualiser     relit tout de suite les quotas Claude, en quelques secondes (« Actualiser » de la page, ↻ du Cockpit) ;
+                     l'historique des conversations reste relu par le minuteur (jetons-collecte.timer)
 """
 import functools
 import http.server
@@ -26,9 +27,6 @@ WWW = os.path.join(RACINE, "www")
 VERROU = threading.Lock()
 DERNIER = [0.0]
 DELAI_MIN = 20  # secondes entre deux actualisations demandées
-# unité systemd de la collecte : même unité que le minuteur, donc jamais deux collectes en parallèle.
-# JETONS_UNITE vide (essais) : la collecte est lancée directement.
-UNITE = os.environ.get("JETONS_UNITE", "jetons-collecte.service")
 
 
 class SansCache(http.server.SimpleHTTPRequestHandler):
@@ -88,16 +86,15 @@ class SansCache(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/actualiser":
             return self.repondre(404, {"ok": False})
-        # une seule collecte à la fois ; si une tourne déjà, on attend qu'elle finisse
+        # une seule lecture à la fois (collecte.py a aussi ses verrous avec la collecte du minuteur)
         with VERROU:
             if time.time() - DERNIER[0] < DELAI_MIN:
                 return self.repondre(200, {"ok": True, "deja": True})
             debut = time.time()
-            if UNITE:
-                r = subprocess.run(["systemctl", "start", UNITE], capture_output=True, text=True, timeout=300)
-            else:
-                r = subprocess.run([sys.executable, os.path.join(RACINE, "collecte.py"), "construire"],
-                                   capture_output=True, text=True, timeout=300)
+            try:
+                r = subprocess.run([sys.executable, os.path.join(RACINE, "collecte.py"), "quotas"], capture_output=True, text=True, timeout=140)
+            except subprocess.TimeoutExpired:
+                return self.repondre(504, {"ok": False, "erreur": "lecture des quotas trop longue"})
             DERNIER[0] = time.time()
         if r.returncode != 0:
             return self.repondre(500, {"ok": False, "erreur": (r.stderr or "")[-200:]})

@@ -15,7 +15,8 @@ import time
 import kitconf
 
 SORTIE = os.path.join(kitconf.DATA, "historique", "dossiers.json")
-CACHES = ["/root/.cache", "/root/.npm"]
+# seulement ce qui se jette vraiment sans rien perdre : /root/.cache contient aussi les navigateurs de test et les modèles de voix
+CACHES = ["/root/.cache/pip", "/root/.npm", "/root/.cache/yt-dlp", "/root/.cache/mesa_shader_cache"]
 
 
 def du(racine):

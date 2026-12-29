@@ -53,7 +53,7 @@ tours dans leur propre unité systemd, rotation des comptes). 3 pages : **Claude
 - Réglages : `kitconf.py` lit l'environnement puis `/etc/cockpit/cockpit.env` (`COCKPIT_ENV` pour un autre fichier).
 
 ## « AirDrop maison »
-`POST /claude/partage` : le fichier brut dans le corps (image, PDF, vidéo courte, texte…, 50 Mo au plus), nom facultatif
+`POST /claude/partage` : le fichier brut dans le corps (image, PDF, vidéo courte, texte…, sans limite de taille tant qu'il reste 3 Go libres), nom facultatif
 `?nom=…` ou en-tête `X-Nom` (encodé URL). Anti-doublon : même taille et même contenu dans les 2 min → `{"doublon": true}`.
 `GET /claude/partages` → `{partages: [{nom, le, type, taille, titre, image}]}` ; le bandeau de l'écran Claude montre une vignette
 (images) ou une icône + le nom ; Joindre les met en pièces jointes du message (images → images, le reste → fichiers lus par

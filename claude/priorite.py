@@ -74,13 +74,14 @@ def _jeton(dossier):
 JETON_LONG_CACHE_S = 9 * 60
 
 
-def quota_jeton_long(dossier, timeout=TIMEOUT_S):
-    """Quota lu avec le jeton d'un an, au format « limits » de /api/oauth/usage, ou None."""
+def quota_jeton_long(dossier, timeout=TIMEOUT_S, forcer=False):
+    """Quota lu avec le jeton d'un an, au format « limits » de /api/oauth/usage, ou None.
+    forcer : relire tout de suite, sans la réserve de 9 min."""
     cache_f = os.path.join(dossier, ".quota-jeton-long.json")
     try:
         with open(cache_f, encoding="utf-8") as f:
             c = json.load(f)
-        if time.time() - c["t"] < JETON_LONG_CACHE_S:
+        if not forcer and time.time() - c["t"] < JETON_LONG_CACHE_S:
             return c
     except Exception:
         pass

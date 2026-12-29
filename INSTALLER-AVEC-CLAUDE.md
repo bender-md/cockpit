@@ -60,8 +60,10 @@ avec une vraie adresse https (nécessaire pour le micro et l'appli iPhone).
 
 ## Étape 4 — Installer
 ```
-cd /root/cockpit-kit && ./install.sh --prenom "<prénom>"
+cd /root/cockpit-kit && ./install.sh --prenom "<prénom>" --forfait pro
 ```
+Demande-lui son abonnement Claude : ≈ 20 € par mois → `--forfait pro` (mode économe), ≈ 100 € et plus → `--forfait max`. Ça se change
+plus tard avec `/opt/cockpit/forfait.sh pro|max`.
 Le script installe Claude Code s'il manque, les 3 modules (Cockpit, Token Tracker, dictée), pose les services et publie le
 Cockpit sur l'adresse Tailscale (https://<machine>.<tailnet>.ts.net). Les ✗ à la fin sont normaux tant que les étapes 5 et 6
 ne sont pas faites. L'adresse est dans `/etc/cockpit/cockpit.env` (COCKPIT_URL) : donne-la-lui en lien cliquable.
@@ -85,7 +87,9 @@ Détails : `/opt/cockpit/claude/COMPTES.md`.
 
 ## Étape 6 — La dictée
 Pourquoi : un micro dans l'écran Claude qui écrit proprement ce qu'il dit (sans « euh », ponctué, ses mots bien écrits).
-1. **Clé Groq (gratuite, obligatoire pour la dictée).** Il va sur https://console.groq.com/keys (compte gratuit), « Create API Key »,
+1. **Rien à faire pour la base** : un moteur de dictée gratuit et sans limite (Parakeet) tourne sur le serveur s'il a 6 Go de mémoire ou plus.
+   Vérifie : `/opt/cockpit/dictee/verifier.sh`.
+   **Clé Groq (gratuite, facultative : un peu plus rapide ; nécessaire sur un petit serveur).** Il va sur https://console.groq.com/keys (compte gratuit), « Create API Key »,
    et te colle la clé (commence par `gsk_`). Range-la :
    `grep -q ^GROQ_API_KEY= /etc/cockpit/secrets.env && sed -i "s|^GROQ_API_KEY=.*|GROQ_API_KEY=<clé>|" /etc/cockpit/secrets.env || echo "GROQ_API_KEY=<clé>" >> /etc/cockpit/secrets.env`
    puis `systemctl restart dictee` et `/opt/cockpit/dictee/verifier.sh`.
@@ -93,8 +97,7 @@ Pourquoi : un micro dans l'écran Claude qui écrit proprement ce qu'il dit (san
    `GOOGLE_API_KEY=…` dans le même fichier, puis `systemctl restart dictee`.
    Attention : Google refuse cette API depuis certains pays ou hébergeurs (erreur « User location is not supported ») ;
    dans ce cas, laisse tomber Gemini, Groq suffit.
-3. **Secours sans Internet (facultatif, ≈ 1 Go)** : `/root/cockpit-kit/dictee/installer.sh --whisper-local`.
-4. **Ses mots à lui (facultatif, conseillé).** Lis `/opt/cockpit/dictee/contexte/LISEZ-MOI.md` et propose les sources une à une :
+3. **Ses mots à lui (facultatif, conseillé).** Lis `/opt/cockpit/dictee/contexte/LISEZ-MOI.md` et propose les sources une à une :
    son historique Wispr Flow s'il en avait un (dictionnaire + anciennes dictées), ses conversations Claude du serveur,
    Granola (notes de réunion), un fichier `mes-mots.md`, ou le prompt
    `/opt/cockpit/dictee/contexte/PROMPT-MES-MOTS.md` à coller dans son Claude.ai / ChatGPT (qui le connaît déjà) et qui lui
@@ -160,4 +163,5 @@ suis le mode d'emploi en tête de `/opt/cockpit/cockpit/sauvegarde/activer.sh` (
 | Jetons vides | `systemctl status jetons-collecte.timer`, `/opt/cockpit/jetons/verifier.sh` (1re collecte ≈ 1 min) |
 | Rien reçu de l'iPhone | adresse autorisée dans le raccourci ? `ls /var/lib/cockpit/partages/` |
 
-Mettre à jour plus tard : `cd /root/cockpit-kit && git pull && ./install.sh` (les données et réglages sont gardés).
+Mettre à jour plus tard : `cd /root/cockpit-kit && git pull && python3 mettre-a-jour.py` (guide : METTRE-A-JOUR.md). Ne relance pas `install.sh` pour ça : il
+remplacerait les pages que tu as modifiées.

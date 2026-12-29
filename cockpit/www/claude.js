@@ -47,14 +47,14 @@ const MODES = [
 ];
 // le choix du modèle et de l'effort, comme dans l'appli Claude (27/10) : 4 modèles, « Effort › », « Plus de modèles › »
 const MODELES = [
-  ["opus", "Opus 5.5", "Pour le travail complexe et les tâches quotidiennes"],
+  ["opus", "Opus 5.6", "Pour le travail complexe et les tâches quotidiennes"],
   ["fable", "Fable 5.2", "Pour tes défis les plus difficiles"],
-  ["sonnet", "Sonnet 5.5", "Le plus efficace pour les tâches plus simples"],
+  ["sonnet", "Sonnet 5.6", "Le plus efficace pour les tâches plus simples"],
   ["haiku", "Haiku 5.5", "Le plus rapide pour des réponses rapides"],
 ];
 const AUTRES_MODELES = ["claude-fable-5-1", "claude-opus-5", "claude-sonnet-5", "claude-fable-5", "claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-4-6", "claude-opus-4-6", "claude-haiku-4-5"];
 const NOMS_MODELES = {};
-// 10/11 (demande : « dès qu'il y a un nouveau modèle, ça l'ajoute ») : la liste suit les sorties d'Anthropic. modeles.py relit la
+// 10/11 : la liste suit les sorties d'Anthropic. modeles.py relit la
 // liste officielle toutes les 3 h et écrit /modeles.json : le plus récent de chaque famille devient un des 4 choix, les autres
 // vont dans « Plus de modèles ». Les listes ci-dessus ne servent que si ce fichier ne se charge pas.
 fetch("modeles.json", {cache: "no-cache"}).then(r => r.ok ? r.json() : null).then(d => {
@@ -79,8 +79,10 @@ const deux = (long, court) => court && court !== long ? `<span class="lg">${esc(
 /* ---------- état ---------- */
 const lireLocal = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
 const ecrireLocal = (k, v) => { try{ v ? localStorage.setItem(k, v) : localStorage.removeItem(k); }catch(e){} };
-const DEFAUT = {mode: "ignorer", modele: "opus", effort: "medium", compte: ""};
-// 17/11 (demande : « fenêtre à droite, j'aimerais que la conversation prenne plus de place ») : sur ordi, un bouton en haut de la
+// abonnement Claude (index.html, data-forfait rempli par le serveur) : tout ce qui n'est pas « max » a un petit quota → Sonnet par défaut
+const ECONOME = document.documentElement.dataset.forfait !== "max";
+const DEFAUT = {mode: "ignorer", modele: ECONOME ? "sonnet" : "opus", effort: "medium", compte: ""};
+// 17/11 : sur ordi, un bouton en haut de la
 // conversation masque la liste des conversations ; le choix est gardé sur l'appareil (ck-claude-liste)
 const listeCachee = () => lireLocal("ck-claude-liste") === "cachee";
 document.documentElement.classList.toggle("cl-sans-liste", listeCachee());
@@ -88,12 +90,29 @@ let REGLAGES = (() => { try{ return {...DEFAUT, ...JSON.parse(lireLocal("ck-clau
 if(lireLocal("ck-claude-defaut") !== "ignorer"){  // une fois : on passe au nouveau mode de base, ensuite le choix retenu est gardé
   REGLAGES.mode = "ignorer"; ecrireLocal("ck-claude-reglages", JSON.stringify(REGLAGES)); ecrireLocal("ck-claude-defaut", "ignorer");
 }
+if(ECONOME && lireLocal("ck-econome") !== "1"){  // petit abonnement : une seule fois par appareil, on ramène le modèle à Sonnet ; ensuite tes choix sont gardés
+  REGLAGES.modele = DEFAUT.modele;
+  ecrireLocal("ck-claude-reglages", JSON.stringify(REGLAGES)); ecrireLocal("ck-econome", "1");
+}
+// ligne courte de la fenêtre de choix quand le modèle ou l'effort choisi vide plus vite un petit quota
+const noteEconome = () => {
+  if(!ECONOME) return "";
+  const cher = /opus|fable/.test(REGLAGES.modele || DEFAUT.modele), fort = ["high", "xhigh", "max"].includes(REGLAGES.effort);
+  if(!cher && !fort) return "";
+  const quoi = [cher ? nomModele(REGLAGES.modele || DEFAUT.modele) : "", fort ? `l'effort ${nomEffort(REGLAGES.effort).toLowerCase()}` : ""].filter(Boolean).join(" et ");
+  return `<p class="petit" style="margin:0;color:var(--t-ambre)">${esc(quoi[0].toUpperCase() + quoi.slice(1))} vide${cher && fort ? "nt" : ""} plus vite ton quota. Sonnet en effort moyen suffit le plus souvent.</p>`;
+};
 // téléphone (P15, 28/10) : l'écran Claude s'ouvre sur la liste des conversations ; « Nouvelle conversation » ouvre un écran à part
 // (zone de saisie en bas), qui a sa propre étape dans l'historique ({clNouv: 1}) : le retour ramène à la liste
 const TEL = () => matchMedia("(max-width: 899px)").matches;
-let NOUVELLE = location.hash === "#claude" && !!history.state?.clNouv && TEL();
+// 20/12 : une fenêtre « Nouvelle
+// conversation » (fenetres.js, ?fenetre=nouvelle) s'ouvre directement vide, sans passer par la dernière conversation lue
+const NOUV_FEN = new URLSearchParams(location.search).get("fenetre") === "nouvelle" && location.hash === "#claude";
+if(NOUV_FEN && !history.state?.clNouv) history.replaceState({clNouv: 1}, "", location.href);
+let NOUVELLE = location.hash === "#claude" && !!history.state?.clNouv && (TEL() || NOUV_FEN);
 let SUIT = true, GESTE = 0;  // le fil suit la fin tant que l'utilisateur ne remonte pas lui-même
-let CONVS = null, ETAT = null, COURANTE = lireLocal("ck-claude-conv") || "", META = null, EVTS = [], ERREUR = "";
+let EN_ENVOI = null;  // message envoyé, affiché avant la réponse du serveur
+let CONVS = null, ETAT = null, COURANTE = NOUV_FEN ? "" : lireLocal("ck-claude-conv") || "", META = null, EVTS = [], ERREUR = "";
 let FILE = [];  // messages envoyés pendant que Claude travaille : ils attendent leur tour sur le serveur (file.json)
 let NOUV_F = false, NOUV_CHOIX = false, NOUV_GARDE = null, NOUV_BROUILLON = "";  // fenêtre « Nouvelle conversation » (plus bas)
 let PIECES = [];  // ce qui part avec le message : images {type, data (base64), apercu} et fichiers {fichier: true, nom, type, data}
@@ -101,7 +120,7 @@ let PIECES = [];  // ce qui part avec le message : images {type, data (base64), 
    le Recharger du haut recharge aussi les fenêtres sans perdre ce qu'on y tapait. */
 const CLE_BROUILLON = "ck-claude-brouillon" + (document.documentElement.classList.contains("fenetre") ? ":" + location.hash : "");
 let BROUILLON = lireLocal(CLE_BROUILLON) || ""; ecrireLocal(CLE_BROUILLON, "");
-if(document.documentElement.classList.contains("fenetre")) addEventListener("pagehide", () => { if(BROUILLON.trim()) ecrireLocal("ck-claude-brouillon:" + location.hash, BROUILLON); });
+if(document.documentElement.classList.contains("fenetre")) addEventListener("pagehide", () => { const b = brouillonAGarder(); if(b.trim()) ecrireLocal("ck-claude-brouillon:" + location.hash, b); });
 const GROUPES = new Set();  // suites d'actions dépliées (par l'id de leur première action)
 // quelques sorties d'outils en anglais, dites en français
 // « ↓ » apparaît dès qu'on a remonté dans une conversation
@@ -126,11 +145,15 @@ let ENVOI = false, MINUTEUR = null, BOUCLE = 0, LISTE_LUE = 0, OUVERTS = new Set
 function ouvrir(id){
   marquerVue(COURANTE); marquerVue(id);
   SUIT = true; GESTE = 0; TOURS_VUS = 12;  // une conversation s'ouvre toujours sur sa fin (le défilement de la liste ne compte pas)
-  FOCUS_POUR = ""; COURANTE = id || ""; ecrireLocal("ck-claude-conv", COURANTE); META = null; EVTS = []; FILE = []; OUVERTS = new Set(); NOUVELLE = false;
+  EN_ENVOI = null; FOCUS_POUR = ""; COURANTE = id || ""; ecrireLocal("ck-claude-conv", COURANTE); META = null; EVTS = []; FILE = []; OUVERTS = new Set(); NOUVELLE = false;
+  if(!COURANTE && ECONOME) REGLAGES = reglagesGardes();
 }
+// petit abonnement : une nouvelle conversation part de tes réglages gardés, pas de ceux de la conversation qu'on vient de lire (souvent
+// une ancienne en Opus) ; et changer un réglage dans une conversation ne garde que ce réglage-là
+const reglagesGardes = () => { try{ return {...DEFAUT, ...JSON.parse(lireLocal("ck-claude-reglages") || "{}")}; }catch(e){ return {...DEFAUT}; } };
 function regler(cle, val){
   REGLAGES = {...REGLAGES, [cle]: val};
-  ecrireLocal("ck-claude-reglages", JSON.stringify(REGLAGES));  // gardé pour la prochaine conversation aussi
+  ecrireLocal("ck-claude-reglages", JSON.stringify(ECONOME ? {...reglagesGardes(), [cle]: val} : REGLAGES));  // gardé pour la prochaine conversation aussi
 }
 
 /* ---------- serveur ---------- */
@@ -207,10 +230,10 @@ const MODE_APRES_PLAN = () => lireLocal("ck-claude-apres-plan") || "auto";
 // redessiné à chaque mise à jour → blocages d'un quart de seconde sur iPhone quand plusieurs Claude tournent) ; le reste au toucher
 let TOURS_VUS = 12;
 const RAPIDES = ["Go", "Ok", "Oui", "Non", "Continue"];  // 02/11 : « Ok » ajouté
-/* 02/11 (demande : « réponds envoie… j'aimerais l'avoir dans mes boutons, adaptatif à la conv ») : la phrase de Claude qui dit quoi répondre
+/* 02/11 : la phrase de Claude qui dit quoi répondre
    (« réponds « envoie » », « tape « 2 » », « dis-moi « oui » ou « non » ») donne ses mots en premiers boutons ; Go, Oui… suivent */
 const RE_DIRE = /(r[ée]pon[ds]\w*|tape[sz]?|[ée]cri[st]\w*|dis\b|dites|envoie[- ]moi|choisis)/i;
-// 03/11 (demande : « les choix de réponse ne s'adaptent pas assez ») : la ligne « 👉 À toi : » est lue en entier (avant, « par ex. »
+// 03/11 : la ligne « 👉 À toi : » est lue en entier (avant, « par ex. »
 // la coupait et les choix entre guillemets étaient perdus) ; liste numérotée → « Tout » + les numéros conseillés (★) ; dès qu'il y a
 // des choix précis, plus de Go/Ok/Oui/Non génériques à côté
 function rapidesAdaptes(texte, evt){
@@ -242,9 +265,9 @@ function rapidesAdaptes(texte, evt){
     if(action) [/dis[- ]moi si/.test(z) ? "C'est bon" : "C'est fait", "Ça ne marche pas"].forEach(ajoute);
     else if(/dis[- ]moi si|confirme/.test(z)) ["Oui", "Non"].forEach(ajoute);
   }
-  return mots.slice(0, 5);  // 03/11 (demande : « les boutons génériques, j'en peux plus ») : rien plutôt que Go/Ok/Oui/Non
+  return mots.slice(0, 5);  // 03/11 : rien plutôt que Go/Ok/Oui/Non
 }
-/* 30/10 (demande : « les captures, fais-les-moi prévisualiser dans le chat ») : un lien vers une image du Cockpit (captures/…png)
+/* 30/10 : un lien vers une image du Cockpit (captures/…png)
    dans une réponse de Claude s'affiche aussi en image, sous le lien ; un toucher l'ouvre en grand (liens.js). Seulement les images
    servies par le Cockpit (pas d'image d'ailleurs chargée dans la conversation). */
 const RE_IMAGE = /\.(png|jpe?g|webp|gif)(\?[^"]*)?$/i;
@@ -385,6 +408,9 @@ function rendreEvts(){
   { const x = ctxInfo(META); if(finale && !enCours() && x && x.pct >= 70) html += `<div class="cl-carte cl-charge"><b>${ic2("recharger", 18)} Conversation chargée à ${x.pct} %</b>
       <small>Claude relit tout à chaque message : il devient plus lent et use plus vite tes quotas. Repars à neuf : l'historique reste ici, Claude reprend avec un résumé.</small>
       <button class="cl-oui" data-cl-repartir>Repartir à neuf</button></div>`; }
+  // déjà relu par la boucle de suivi pendant l'envoi : le vrai message est dans le fil, pas de doublon
+  if(EN_ENVOI && (EVTS.some(e => e.k === "moi" && e.texte === EN_ENVOI.texte && (e.t || 0) >= EN_ENVOI.le - 30) || Date.now() / 1000 - EN_ENVOI.le > 90)) EN_ENVOI = null;
+  if(EN_ENVOI) html += `${EN_ENVOI.ims.length ? `<div class="cl-ims">${EN_ENVOI.ims.map(u => `<img src="${esc(u)}" alt="Image jointe">`).join("")}</div>` : ""}<div class="cl-moi cl-part">${CK.md(EN_ENVOI.texte)}</div>`;
   if(enCours()){
     html += ligneTravail();
   }
@@ -408,7 +434,7 @@ function plier(k, ferme){
 let CLES_PLIABLES = [];  // les groupes dessinés dans la liste (pour « Replier toutes les catégories »)
 const CHOISIES = new Set();  // mode « Sélectionner » : les conversations cochées
 // lues : l'heure où l'utilisateur a vu chaque conversation pour la dernière fois (une réponse arrivée depuis = « Nouvelle réponse »)
-// 02/11 (demande : « synchro entre l'ordi et le tel ») : aussi gardé sur le serveur (POST claude/vu), le plus récent l'emporte
+// 02/11 : aussi gardé sur le serveur (POST claude/vu), le plus récent l'emporte
 const VUS = (() => { try{ return JSON.parse(lireLocal("ck-claude-vus") || "{}"); }catch(e){ return {}; } })();
 const envoyerVus = vus => fetch("claude/vu", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({vus}), keepalive: true}).catch(() => {});
 function marquerVue(id){
@@ -430,7 +456,7 @@ function etatConv(c){
   if(c.statut === "erreur" && c.fin !== "arrêté" && c.fin !== "interrompu") return "erreur";
   // 29/10 : Claude t'a posé une question (lancer.py : meta.question) : le badge bleu reste, même conversation ouverte, jusqu'à ta réponse
   if(c.question && c.statut === "pret") return "question";
-  if(!(c.id === COURANTE && surClaude()) && c.maj_le && VUS[c.id] !== undefined && c.maj_le > VUS[c.id] + 2) return "nouveau";
+  if(!(c.id === COURANTE && surClaude()) && !c.sans_interet && c.maj_le && VUS[c.id] !== undefined && (c.texte_le || c.maj_le) > VUS[c.id] + 2) return "nouveau";  // 25/12 : sans_interet, texte_le = lancer.py
   return "fini";
 }
 const ETATS = {attend: ["Attend ta réponse", "orange"], cours: ["Claude travaille…", "vert"], place: ["En attente de place…", "orange"], nouveau: ["Nouvelle réponse", "bleu"], question: ["À toi de répondre", "bleu"], erreur: ["En erreur", "rouge"], fini: ["", ""]};
@@ -488,10 +514,12 @@ function ctxInfo(m){
     compressions: c.compressions || [], ton: pct >= 80 ? "rouge" : pct >= 55 ? "orange" : "gris"};
 }
 const kTok = n => n >= 1e6 ? (n / 1e6).toFixed(n % 1e6 ? 2 : 0).replace(".", ",") + " M" : Math.round(n / 1000) + " k";
-function ctxPuce(){
-  const x = ctxInfo(META); if(!x) return "";
-  return `<button class="cl-ctx ${x.ton}" data-cl-ctx title="Contexte de la conversation : ${x.pct} % (${kTok(x.tokens)} sur ${kTok(x.max)})" aria-label="Contexte : ${x.pct} %">
-    <i style="--p:${x.pct}%"></i>${x.pct} %</button>`;
+// 25/12 : un anneau à côté du micro (avant : petite pastille sous le titre, vite oubliée et
+// absente d'une conversation neuve). Toujours dans la barre, caché tant qu'il n'y a pas de mesure : majCtx le fait apparaître.
+function ctxAnneau(){
+  const x = COURANTE ? ctxInfo(META) : null; if(!x) return '<button type="button" class="cl-anneau" data-cl-ctx hidden></button>';
+  const tour = 100.53;  // 2 × pi × 16
+  return `<button type="button" class="cl-anneau ${x.ton}" data-cl-ctx title="Contexte de la conversation : ${x.pct} % (${kTok(x.tokens)} sur ${kTok(x.max)})" aria-label="Contexte de la conversation : ${x.pct} %"><svg viewBox="0 0 36 36" fill="none" stroke-width="3" aria-hidden="true"><circle class="f" cx="18" cy="18" r="16"></circle><circle class="p" cx="18" cy="18" r="16" stroke-linecap="round" stroke-dasharray="${(tour * x.pct / 100).toFixed(1)} ${tour}"></circle></svg><span>${x.pct}</span></button>`;
 }
 // 31/10 (n° 6 validé) : conversation trop chargée → session neuve qui relit la fin et la résume ; l'historique reste ici
 async function repartir(){
@@ -501,28 +529,24 @@ async function repartir(){
   CK.fermerFeuille && CK.fermerFeuille();
   envoyer(`Repars à neuf : la conversation était trop chargée. Relis la fin de $COCKPIT_DATA/convs/${id}/evenements.jsonl (par défaut /var/lib/cockpit) (mes derniers messages et tes réponses), puis résume en 5 lignes au plus ce qui est fait et ce qui reste. Si un travail était en cours, continue-le ; sinon, attends ma suite.`, [], undefined, true);
 }
-function feuilleContexte(){
-  const x = ctxInfo(META); if(!x) return CK.toast("Pas encore de mesure : elle arrive au prochain message");
-  const n = x.compressions.length, der = x.compressions[n - 1];
-  const etat = x.pct >= 90 ? "Très chargé : la compression automatique est proche." : x.pct >= 70 ? "Chargé : Claude relit tout à chaque message, c'est plus lent et ça use plus vite tes quotas."
-    : x.pct >= 40 ? "Correct." : "Léger : aucun souci.";
-  CK.ouvrirFeuille(`<h3>Contexte de la conversation</h3>
-    <div class="cl-ctx-barre ${x.ton}"><i style="width:${x.pct}%"></i><b style="left:${x.seuilPct}%" title="compression automatique"></b></div>
-    <p style="margin:0;font-size:20px;font-weight:300"><b style="font-weight:500">${x.pct} %</b> · ${kTok(x.tokens)} jetons sur ${kTok(x.max)}</p>
-    <p class="petit" style="margin:0">${esc(etat)}</p>
-    <div class="places">
-      <div class="place"><span class="ic">${ic2("recharger", 18)}</span><span><b>Compression automatique vers ${x.seuilPct} %</b><small>${x.reste ? `encore ≈ ${kTok(x.reste)} jetons avant` : "imminente"} · Claude résume alors le début de la conversation pour continuer : les détails anciens peuvent se perdre</small></span></div>
-      <div class="place"><span class="ic">${ic2("coche", 18)}</span><span><b>${n ? `Déjà compressée ${n} fois` : "Jamais compressée"}</b><small>${n ? `la dernière fois, elle faisait ${der?.avant ? kTok(der.avant) : "?"} jetons` : "tout ce qui a été dit est encore en mémoire, mot pour mot"}</small></span></div>
-    </div>
-    <p class="petit" style="margin:0">Le contexte, c'est tout ce que Claude relit à chaque message : tes messages, ses réponses, les fichiers lus, les commandes et leurs résultats. Pour un nouveau sujet, démarre plutôt une nouvelle conversation : elle sera plus rapide et plus précise.</p>
-    ${x.pct >= 40 ? `<p class="petit" style="margin:0"><b>Repartir à neuf</b> garde cette conversation et son historique : Claude repart d'une page blanche avec un résumé de ce qui est fait et de ce qui reste.</p>` : ""}
-    <div class="boutons">${x.pct >= 40 ? `<button class="btn plein" id="ctx-repartir" ${enCours() ? "disabled" : ""}>${ic2("recharger", 16)} Repartir à neuf</button>` : ""}<button class="btn ${x.pct >= 40 ? "" : "plein"}" id="ctx-nouvelle">${ic2("plus", 16)} Nouvelle conversation</button><button class="btn" id="f-fermer">Fermer</button></div>`, "cl:contexte");
-  const rp = document.getElementById("ctx-repartir"); if(rp) rp.onclick = repartir;
-  document.getElementById("f-fermer").onclick = CK.fermerFeuille;
-  document.getElementById("ctx-nouvelle").onclick = () => { CK.fermerFeuille(); setTimeout(() => document.querySelector("[data-cl-nouvelle]")?.click(), 350); };
+// 25/12 : une petite bulle au-dessus de l'anneau ; elle se ferme en touchant
+// l'anneau ou n'importe où ailleurs. Posée dans la barre de saisie : elle la suit quand le clavier s'ouvre.
+function fermerBulleCtx(){ document.querySelector(".cl-bulle-ctx")?.remove(); document.removeEventListener("pointerdown", dehorsBulleCtx, true); document.removeEventListener("keydown", echapBulleCtx, true); }
+function dehorsBulleCtx(e){ if(!e.target.closest?.(".cl-bulle-ctx,.cl-anneau")) fermerBulleCtx(); }
+function echapBulleCtx(e){ if(e.key === "Escape"){ e.stopPropagation(); fermerBulleCtx(); } }
+function bulleContexte(){
+  if(document.querySelector(".cl-bulle-ctx")) return fermerBulleCtx();
+  const x = ctxInfo(META), a = document.querySelector(".cl-anneau"), barre = a?.closest(".cl-barre"); if(!x || !barre) return;
+  const n = x.compressions.length, b = document.createElement("div"); b.className = "cl-bulle-ctx"; b.setAttribute("role", "status");
+  b.innerHTML = `<b>${kTok(x.tokens)} sur ${kTok(x.max)}</b><small>${n ? `Déjà résumée ${n} fois` : `Résumé automatique vers ${x.seuilPct} %`}</small><button type="button" ${enCours() ? "disabled" : ""}>${enCours() ? "Repartir à neuf : après sa réponse" : "Repartir à neuf"}</button>`;  // toujours là ; grisé pendant que Claude travaille
+  barre.append(b);
+  const ra = a.getBoundingClientRect(), rb = barre.getBoundingClientRect(), centre = rb.right - (ra.left + ra.width / 2);
+  const droite = Math.max(0, centre - b.offsetWidth / 2); b.style.right = droite + "px"; b.style.setProperty("--pointe", centre - droite + "px");
+  const r = b.querySelector("button"); if(r) r.onclick = () => { fermerBulleCtx(); repartir(); };
+  document.addEventListener("pointerdown", dehorsBulleCtx, true); document.addEventListener("keydown", echapBulleCtx, true);
 }
-function majCtx(){ const b = document.querySelector("[data-cl-ctx]"), n = ctxPuce(); if(b && n && b.outerHTML !== n){ b.outerHTML = n; brancherCtx(); } }
-function brancherCtx(){ document.querySelectorAll("[data-cl-ctx]").forEach(b => b.onclick = e => { e.stopPropagation(); feuilleContexte(); }); }
+function majCtx(){ const b = document.querySelector("[data-cl-ctx]"), n = ctxAnneau(); if(b && b.outerHTML !== n){ b.outerHTML = n; brancherCtx(); } }
+function brancherCtx(){ document.querySelectorAll("[data-cl-ctx]").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); bulleContexte(); }); }
 // 30/10 (n° 3 validé) : l'heure de fin annoncée par Claude (sa ligne « ⏱️ ≈ 20 min · … », lue par lancer.py) ; dépassée → on le dit
 function finPrevue(c){
   const e = c?.estimation; if(!e?.fin || !["en_cours", "attente_place"].includes(c.statut)) return null;
@@ -571,11 +595,11 @@ function resultats(){
   const q = RECHERCHE.trim().toLowerCase();
   const bloc = (k, nom, icone, l) => {
     if(!l.length) return "";
-    // 02/11 : « je veux pas de bouton Voir les autres dans la liste des conv » : chaque groupe montre tout,
+    // 02/11 : pas de bouton « Voir les autres » ici : chaque groupe montre tout,
     // et se ferme ou s'ouvre d'un toucher sur son titre (« permets-moi de fermer ou ouvrir les catégories », gardé sur l'appareil)
-    // 12/11 (demande : « je veux toujours pouvoir cacher avec la petite flèche ») : « Attend ta réponse » et « En cours » aussi ;
+    // 12/11 : « Attend ta réponse » et « En cours » aussi ;
     // dans un groupe fermé restent la conversation ouverte et, sauf dans ces deux-là, ce qui attend l'utilisateur ou travaille
-    // 14/11 (demande : « fais en sorte que je ne puisse pas fermer Attend ta réponse et En cours ») : ces deux-là restent toujours ouverts
+    // 14/11 : ces deux-là restent toujours ouverts
     const pliable = !["res", "attend", "cours"].includes(k), ferme = pliable && !SELECTION && estFerme(k);
     if(pliable) CLES_PLIABLES.push(k);
     const vus = !ferme ? l : ["attend", "cours", "nouveau"].includes(k) ? l.filter(c => c.id === COURANTE) : l.filter(c => c.id === COURANTE || ["attend", "question", "erreur", "nouveau", "cours", "place"].includes(etatConv(c)));
@@ -585,7 +609,7 @@ function resultats(){
   };
   if(q || FILTRE !== "toutes"){
     const l = CONVS.filter(c => dansFiltre(c, FILTRE) && (!q || (c.titre || "").toLowerCase().includes(q)));
-    // 04/11 : « je cherche un mot, ça me sort les conv qui ont ce mot » : aussi dans le texte des messages (serveur)
+    // 04/11 : un mot cherché se retrouve aussi dans le texte des messages (serveur)
     const v = RECHERCHE.trim(), parTitre = new Set(l.map(c => c.id));
     const txt = q && TXT_CL.q === v ? TXT_CL.res.filter(r => !parTitre.has(r.id) && CONVS.some(c => c.id === r.id && dansFiltre(c, FILTRE))) : [];
     const cours = q && v.length >= 2 && TXT_CL.q !== v;
@@ -602,7 +626,7 @@ function resultats(){
   const deja = new Set(), prendre = f => CONVS.filter(c => !deja.has(c.id) && f(c)).map(c => (deja.add(c.id), c));
   const epinglees = prendre(c => c.epingle).sort((a, b) => b.epingle - a.epingle);
   // 02/11 : « À toi de répondre » se range avec ce qui attend ta réponse, pas avec les simples nouvelles réponses
-  // 12/11 (demande : « je préfère que les nouvelles réponses soient toutes au même endroit ») : une réponse pas encore lue reste dans
+  // 12/11 : une réponse pas encore lue reste dans
   // « Nouvelles réponses » ; lue, la conversation rejoint son thème et son projet (ou les Archives), qui n'ont donc que des lues
   const attend = prendre(c => ["attend", "erreur", "question"].includes(etatConv(c))), cours = prendre(c => ["cours", "place"].includes(etatConv(c))), nouv = prendre(c => etatConv(c) === "nouveau");
   const archives = prendre(archivee), recentes = prendre(() => true);
@@ -630,8 +654,7 @@ function puces(){
    Les étapes que Claude tient pendant un long travail (META.plan.etapes, écrites par lancer.py) : « 3/7 · ce qu'il fait » et une
    barre qui se remplit ; sans étapes, une barre qui défile tant qu'il travaille. Ses agents en parallèle : « 2 agents ».
    Toucher la barre ouvre le détail (chaque étape cochée ou non, chaque agent et sa dernière action). */
-// la ligne « Claude travaille » avec l'avancement (choix retenu « B B B » : fondue dans cette ligne, une liste d'étapes toujours
-// tenue par Claude, une mini-barre par agent) ; sans étapes ni agents, la ligne reste simple
+// la ligne « Claude travaille » avec l'avancement ; sans étapes ni agents, la ligne reste simple
 function ligneTravail(){
   if(META?.statut === "attente_place")  // file d'attente du serveur : on dit pourquoi ça ne démarre pas encore
     return `<div class="cl-travaille"><div class="cl-tr-l"><i class="cl-tourne cl-place"></i><span>En attente de place<small>${META.attente_raison ? esc(META.attente_raison.charAt(0).toUpperCase() + META.attente_raison.slice(1)) + " : il" : "Il"} démarre tout seul dès que le serveur a de la place</small></span><button type="button" data-cl-arreter>Annuler</button></div></div>`;
@@ -641,7 +664,7 @@ function ligneTravail(){
   const detail = [deb ? nomModele(deb.modele) : "", qui ? qui.nom : "choix du compte…"].filter(Boolean).join(" · ");
   const faits = et.filter(x => x.statut === "completed").length, part = et.length ? Math.round(100 * faits / et.length) : 0;
   const cour = et.find(x => x.statut === "in_progress") || et.find(x => x.statut === "pending");
-  // 05/11 (demande : « c'est répétitif, les étapes en haut et en bas ») : l'étape, ce que fait Claude, sa barre et l'heure de fin sont dans
+  // 05/11 : l'étape, ce que fait Claude, sa barre et l'heure de fin sont dans
   // le bandeau du haut (ligneAvanceHaut, toujours là pendant le travail) ; ici seulement le modèle, le compte, Arrêter et les agents
   const avance = ag.length ? `<button type="button" class="cl-av" data-cl-avance aria-label="Où on en est : voir le détail">
       ${ag.map(a => `<span class="cl-av-ag${a.fini ? " fini" : ""}"><span class="cl-av-ag-t"><b>${esc(a.titre)}</b><small>${a.fini ? "fini" : esc(a.action || "démarre")}</small></span><span class="cl-av-rail mini"><i></i></span></span>`).join("")}
@@ -708,13 +731,13 @@ function feuilleAvance(){
    avec un dictionnaire) rend un texte propre, ajouté au brouillon. À l'envoi, le texte final repart au service : ce que tu as
    corrigé à la main enrichit le dictionnaire (POST dictee/correction). */
 const DICTEE_URL = "dictee";
-const DICTEE = {etat: "repos", rec: null, flux: null, morceaux: [], debut: 0, minuteur: 0, ids: [], veille: 0, annule: false, ctrl: null, envoi: false};
-// 05/11 (demande : « que ça le demande plus jamais ») : sur l'iPhone (appli d'accueil), chaque nouvel accès au micro après un changement
+const DICTEE = {etat: "repos", ouvertures: 0, vites: [], verifs: 0, reco: null, directOn: false, directBase: "", directSess: "", rec: null, flux: null, morceaux: [], debut: 0, minuteur: 0, ids: [], veille: 0, annule: false, ctrl: null, envoi: false};
+// 05/11 : sur l'iPhone (appli d'accueil), chaque nouvel accès au micro après un changement
 // de # redemande la permission. Le micro reste donc en veille 3 min après une dictée et sert à la suivante, puis il est coupé
 // (tout de suite si l'appli passe en arrière-plan). Reste la demande à chaque relance de l'appli (bug WebKit, pas de solution).
 const VEILLE_MICRO = 3 * 60 * 1000;
 function couperMicro(){ clearTimeout(DICTEE.veille); DICTEE.flux?.getTracks().forEach(x => x.stop()); DICTEE.flux = null; fermerSon(); }
-// 10/11 (demande : « la boule marche juste après avoir accepté le micro, ensuite pas tout le temps ») : sur iPhone, le moteur de son
+// 10/11 : sur iPhone, le moteur de son
 // réutilisé d'une dictée à l'autre restait en pause une fois le micro rendu (relancé hors du toucher) → bille figée.
 // Un moteur neuf à chaque dictée, créé et lancé dans le toucher lui-même, puis fermé avec le micro.
 function preparerSon(){
@@ -734,8 +757,9 @@ function chronoMicro(){
   t.placeholder = DICTEE.etat === "ecoute" ? "J'écoute… parle normalement" : DICTEE.etat === "transcrit" ? "J'écris ce que tu as dit…" : t.dataset.ph;
   t.classList.toggle("cl-dicte", DICTEE.etat !== "repos");
   const c = document.querySelector("#cl-onde .cl-onde-t");
-  if(c) c.textContent = DICTEE.etat === "transcrit" ? "J'écris…" : dureeMicro();
+  if(c) c.textContent = DICTEE.etat === "transcrit" ? "J'écris…" : DICTEE.ouvre && DICTEE.etat === "ecoute" ? "Un instant…" : dureeMicro();
 }
+function majOuvre(){ document.getElementById("cl-form")?.classList.toggle("cl-ouvre", !!DICTEE.ouvre && DICTEE.etat === "ecoute"); chronoMicro(); }
 function dureeMicro(){ const s = Math.floor((Date.now() - DICTEE.debut) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
 function majMicro(){
   const b = document.getElementById("cl-micro"); if(!b) return;
@@ -745,192 +769,623 @@ function majMicro(){
   const env = document.querySelector("#cl-form .cl-envoyer");
   if(env){ env.setAttribute("aria-label", DICTEE.etat === "ecoute" ? "Transcrire et envoyer" : "Envoyer"); env.title = DICTEE.etat === "ecoute" ? "Envoyer dès que c'est transcrit" : ""; }
   chronoMicro();
-  // 06/11 (choix retenu : la bille de Superwhisper, « baisser le logo et enlever la zone de texte ») : pendant la dictée,
-  // la zone de saisie ne montre plus que la croix à gauche, la bille qui pulse avec la voix et le temps au milieu, la coche à droite
+  // 06/11 : pendant la dictée,
+  // la zone de saisie ne montre plus que la croix à gauche, la modulation de la voix et le temps au milieu, la coche à droite
   const x = document.getElementById("cl-annuler"), j = document.querySelector(".cl-joindre"), o = document.getElementById("cl-onde");
   if(x) x.hidden = DICTEE.etat === "repos";
   if(j) j.hidden = DICTEE.etat !== "repos";
   if(o) o.hidden = DICTEE.etat === "repos";
   document.querySelector(".cl-barre")?.setAttribute("data-dictee", DICTEE.etat);
   document.getElementById("cl-form")?.setAttribute("data-dictee", DICTEE.etat);
-  if(DICTEE.etat === "ecoute") ondeDemarrer(); else ondeArreter();
+  if(DICTEE.etat === "ecoute") ondeDemarrer(); else if(DICTEE.etat === "transcrit") ondeEcrire(); else ondeArreter();
+  majDirect();  // en « J'écris… », plus de mots en bleu : le reflet passe sur tout le texte
+  majOuvre();
 }
-// la bille grossit et brille avec le volume de la voix (AnalyserNode) ; sans accès au son, elle respire en CSS
+// 26/12 : de petites barres défilent et montent avec la voix (AnalyserNode).
+// Montée 0,35, descente 0,14, barres de 3 px tous les 6 px. Remplace la bille du 06/11.
+let ONDE = {passe: [], niv: 0, pour: 0};
+function ondeDessiner(){
+  const k = document.querySelector("#cl-onde .cl-modul"); if(!k) return;
+  const w = k.clientWidth, h = k.clientHeight, z = window.devicePixelRatio || 1, x = k.getContext("2d"); if(!w || !h) return;
+  if(k.width !== Math.round(w * z) || k.height !== Math.round(h * z)){ k.width = Math.round(w * z); k.height = Math.round(h * z); }
+  x.setTransform(z, 0, 0, z, 0, 0); x.clearRect(0, 0, w, h); x.fillStyle = getComputedStyle(k).color; x.beginPath();
+  const n = Math.floor((w + 3) / 6), marge = (w - n * 6 + 3) / 2, p = ONDE.passe;
+  for(let i = 0; i < n; i++){
+    const v = p[p.length - 1 - (n - 1 - i) * 2] || 0, b = Math.max(3, v * (h - 4) * (0.72 + 0.28 * Math.sin(i * 1.9))), g = marge + i * 6;
+    if(x.roundRect) x.roundRect(g, (h - b) / 2, 3, b, 1.5); else x.rect(g, (h - b) / 2, 3, b);
+  }
+  x.fill();
+}
+function ondeAvancer(cible){
+  ONDE.niv += (cible - ONDE.niv) * (cible > ONDE.niv ? 0.35 : 0.14);
+  ONDE.passe.push(ONDE.niv); if(ONDE.passe.length > 400) ONDE.passe.shift();
+  ondeDessiner();
+}
+const ondeCalme = ts => 0.16 + 0.12 * Math.sin(ts / 1000 * 6);  // petite vague régulière : transcription en cours, ou son illisible
 function ondeDemarrer(){
   ondeArreter();
-  const o = document.getElementById("cl-onde");
-  if(!o?.querySelector(".cl-bille-b")) return;
-  o.classList.remove("auto");
+  if(!document.querySelector("#cl-onde .cl-modul")) return;
+  if(ONDE.pour !== DICTEE.debut) ONDE = {passe: [], niv: 0, pour: DICTEE.debut};
+  let lisible = true;
   try{
     if(!DICTEE.ac || DICTEE.ac.state === "closed") preparerSon();
     DICTEE.ac.resume?.().catch(() => {});
     DICTEE.analyseur = DICTEE.ac.createAnalyser(); DICTEE.analyseur.fftSize = 512;
     DICTEE.ac.createMediaStreamSource(DICTEE.flux).connect(DICTEE.analyseur);
-  }catch(e){ o.classList.add("auto"); return; }
-  const donnees = new Uint8Array(DICTEE.analyseur.fftSize);
-  let dernier = 0, niv = 0;
+  }catch(e){ lisible = false; }
+  const octets = new Uint8Array(512), fins = new Float32Array(512);
+  let dernier = 0;
   const depart = performance.now();
   const tour = ts => {
     DICTEE.anim = requestAnimationFrame(tour);
-    if(ts - dernier < 30) return; dernier = ts;
-    // moteur de son toujours en pause (iPhone qui refuse, appel entrant…) : la bille respire seule au lieu de rester figée
-    const enPause = DICTEE.ac?.state !== "running";
-    document.getElementById("cl-onde")?.classList.toggle("auto", enPause && ts - depart > 400);
-    if(enPause){ DICTEE.ac?.resume?.().catch(() => {}); return; }
-    DICTEE.analyseur.getByteTimeDomainData(donnees);
-    let s = 0; for(const v of donnees){ const x = (v - 128) / 128; s += x * x; }
-    // 06/11 (choix retenu, propositions/dictee/bille.html) : elle gonfle et brille fort quand il parle, se calme au silence
-    niv += (Math.min(1, Math.sqrt(s / donnees.length) * 6) - niv) * 0.35;
-    const b = document.querySelector("#cl-onde .cl-bille-b");
-    if(b){
-      b.style.transform = `scale(${(1 + niv * 0.75).toFixed(3)})`;
-      b.style.boxShadow = `0 0 ${(6 + niv * 26).toFixed(1)}px ${(2 + niv * 10).toFixed(1)}px color-mix(in srgb, var(--citron) ${Math.round(25 + niv * 45)}%, transparent)`;
-    }
+    if(ts - dernier < 15) return; dernier = ts;
+    if(!lisible) return ondeAvancer(ondeCalme(ts));
+    // moteur de son toujours en pause (iPhone qui refuse, appel entrant…) : une vague calme au lieu de rester figée
+    if(DICTEE.ac?.state !== "running"){ DICTEE.ac?.resume?.().catch(() => {}); ondeAvancer(ts - depart > 400 ? ondeCalme(ts) : 0); return; }
+    if(DICTEE.analyseur.getFloatTimeDomainData) DICTEE.analyseur.getFloatTimeDomainData(fins);
+    else { DICTEE.analyseur.getByteTimeDomainData(octets); octets.forEach((v, i) => { fins[i] = (v - 128) / 128; }); }
+    let s = 0; for(const v of fins) s += v * v;
+    // 17/12 : un micro muet donne des zéros parfaits ; le moindre souffle prouve qu'il marche (garde-fou surveillerMicro)
+    if(s > 0) DICTEE.sonEntendu = true;
+    ondeAvancer(Math.min(1, Math.sqrt(Math.max(0, Math.sqrt(s / fins.length) - 0.004)) * 2.1));
   };
   DICTEE.anim = requestAnimationFrame(tour);
 }
-function ondeArreter(){
-  cancelAnimationFrame(DICTEE.anim);
-  const b = document.querySelector("#cl-onde .cl-bille-b"); if(b){ b.style.transform = ""; b.style.boxShadow = ""; }
+function ondeEcrire(){  // pendant la transcription : la vague calme continue (immobile si l'appareil demande moins d'animations)
+  ondeArreter();
+  if(matchMedia("(prefers-reduced-motion:reduce)").matches) return ondeDessiner();
+  let dernier = 0;
+  const tour = ts => { if(DICTEE.etat !== "transcrit") return; DICTEE.anim = requestAnimationFrame(tour); if(ts - dernier < 15) return; dernier = ts; ondeAvancer(ondeCalme(ts)); };
+  DICTEE.anim = requestAnimationFrame(tour);
 }
-// 05/11 (demande : « j'ai pas un truc pour annuler ») : la croix (ou Échap) jette l'enregistrement, rien n'est écrit ni transcrit
+function ondeArreter(){ cancelAnimationFrame(DICTEE.anim); }
+// 05/11 : la croix (ou Échap) jette l'enregistrement, rien n'est écrit ni transcrit
 function annulerDictee(){
   if(DICTEE.etat === "repos") return;
   DICTEE.annule = true; DICTEE.envoi = false;
-  if(DICTEE.etat === "ecoute") DICTEE.rec.stop();
-  else{ DICTEE.ctrl?.abort(); DICTEE.etat = "repos"; majMicro(); CK.toast("Dictée annulée"); }
+  if(DICTEE.etat === "ecoute") arreterEcoute("croix");
+  else{ DICTEE.ctrl?.abort(); DICTEE.etat = "repos"; directVider(); majMicro(); CK.toast("Dictée annulée"); }
 }
 document.addEventListener("keydown", e => {
   if(e.key === "Escape" && DICTEE.etat !== "repos"){ e.preventDefault(); e.stopPropagation(); annulerDictee(); }
   // 06/12 : Entrée pendant l'écoute = transcrire et envoyer tout de suite ; Fn Fn (ou le crayon) = relire avant d'envoyer
-  else if(e.key === "Enter" && DICTEE.etat === "ecoute"){ e.preventDefault(); e.stopPropagation(); DICTEE.envoi = true; DICTEE.rec.stop(); }
+  else if(e.key === "Enter" && DICTEE.etat === "ecoute"){ e.preventDefault(); e.stopPropagation(); envoiApresDictee(); arreterEcoute("entree"); }
+  // 20/12 : dictée lancée dans une des « Plusieurs fenêtres », puis un
+  // clic sur le Cockpit autour (titre, pastilles) : le clavier n'est plus dans la fenêtre → Entrée et Échap lui sont renvoyés
+  else if((e.key === "Enter" || e.key === "Escape") && DICTEE.etat === "repos" && window === top){
+    const f = fenetreQuiDicte(); if(f && f.contentWindow.CK_dicteeTouche(e.key)){ e.preventDefault(); e.stopPropagation(); }
+  }
 }, true);
+window.CK_dicteeEtat = () => DICTEE.etat;
+window.CK_dicteeTouche = k => { if(k === "Escape" && DICTEE.etat !== "repos"){ annulerDictee(); return true; }
+  if(k === "Enter" && DICTEE.etat === "ecoute"){ envoiApresDictee(); arreterEcoute("entree"); return true; } return false; };
+function fenetreQuiDicte(){
+  for(const f of document.querySelectorAll("iframe")){ try{ if(f.contentWindow.CK_dicteeEtat && f.contentWindow.CK_dicteeEtat() !== "repos") return f; }catch(x){} }
+  return null;
+}
+/* 14/12 :
+   pendant l'écoute, la reconnaissance vocale du navigateur (Apple sur iPhone, Google dans Chrome) écrit les mots en direct, les
+   3 derniers en bleu (encore en train d'être compris). Le texte propre vient toujours du serveur de dictée et remplace le direct.
+   Si le direct échoue, l'enregistrement continue comme avant. */
+// 18/12 : plus de direct sur iPhone/iPad. Safari y fait tourner mal l'enregistrement et la reconnaissance d'Apple
+// ensemble : la dictée suivante sortait muette jusqu'à la relance de l'appli (bug connu, altitude #698). Le Mac garde le direct.
+const SUR_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const RECO = SUR_IOS ? null : window.SpeechRecognition || window.webkitSpeechRecognition;
+function htmlDirect(){
+  const mots = (DICTEE.directBase + " " + DICTEE.directSess).trim().split(/\s+/).filter(Boolean);
+  if(!mots.length) return '<div class="cl-direct-vide">J\'écoute…</div>';
+  const n = mots.length, prov = DICTEE.etat === "ecoute" ? 3 : 0;
+  return "<div>" + mots.map((m, i) => i >= n - prov ? `<span class="p">${esc(m)}</span>` : esc(m)).join(" ") + "</div>";
+}
+function majDirect(){
+  const z = document.getElementById("cl-direct"); if(!z) return;
+  z.hidden = !DICTEE.directOn; if(DICTEE.directOn) z.innerHTML = htmlDirect();
+}
+function directDemarrer(){
+  DICTEE.directBase = ""; DICTEE.directSess = ""; DICTEE.directOn = false;
+  if(!RECO || DICTEE.cible) return majDirect();  // dictée vers une autre zone (double Fn) : pas de direct dans la saisie
+  let r;
+  try{ r = new RECO(); r.lang = "fr-FR"; r.continuous = true; r.interimResults = true; }catch(e){ return; }
+  DICTEE.reco = r; DICTEE.directOn = true; majDirect();
+  r.onstart = () => noteDictee("direct démarré");
+  r.onresult = e => { if(DICTEE.reco !== r) return; if(!DICTEE.directSess && !DICTEE.directBase) noteDictee("direct : 1ers mots"); let t = ""; for(const x of e.results) t += x[0].transcript + (x.isFinal ? " " : "");
+    DICTEE.directSess = t; majDirect(); };
+  r.onerror = e => { if(e.error !== "aborted" && e.error !== "no-speech") noteDictee("direct : erreur " + e.error); if(DICTEE.reco !== r || e.error === "no-speech" || e.error === "aborted") return;
+    DICTEE.reco = null; if(!DICTEE.directBase && !DICTEE.directSess){ DICTEE.directOn = false; majDirect(); } };
+  // Safari s'arrête parfois seul en pleine dictée : on relance, en gardant ce qui est déjà écrit
+  r.onend = () => { if(DICTEE.reco !== r || DICTEE.etat !== "ecoute") return;
+    DICTEE.directBase = (DICTEE.directBase + " " + DICTEE.directSess).trim(); DICTEE.directSess = ""; try{ r.start(); }catch(e){} };
+  try{ r.start(); }catch(e){ DICTEE.reco = null; DICTEE.directOn = false; majDirect(); }
+}
+function directArreter(){
+  const r = DICTEE.reco; DICTEE.reco = null;
+  // 17/12 : la dictée suivante attend que celle-ci ait vraiment rendu le micro (fin signalée, 0,8 s au plus)
+  if(r) DICTEE.recoLibre = new Promise(ok => { const t = setTimeout(ok, 800); r.addEventListener("end", () => { clearTimeout(t); setTimeout(ok, 150); }, {once: true}); });
+  try{ r?.abort(); }catch(e){} majDirect();
+}
+function directVider(){ directArreter(); DICTEE.directOn = false; DICTEE.directBase = DICTEE.directSess = ""; majDirect(); }
 async function basculerMicro(){
   if(DICTEE.etat === "transcrit") return;
-  if(DICTEE.etat === "ecoute") return DICTEE.rec.stop();
+  if(DICTEE.etat === "ecoute") return arreterEcoute("micro");
   if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return CK.toast("Ce navigateur ne permet pas d'enregistrer");
   clearTimeout(DICTEE.veille);
   preparerSon();  // avant toute attente : iPhone ne lance le son que pendant le toucher
+  // 15/12 : l'écoute
+  // s'affiche au toucher, pendant que le navigateur ouvre le micro (≈ 0,2 à 0,8 s, la bille respire) ; le son est pris dès qu'il arrive
+  const partait = !!DOUTE?.attend; finirDoute();  // nouvelle dictée : la question d'avant se ferme avec la meilleure version (un message en attente part)
+  const jeton = ++DICTEE.ouvertures;
+  DICTEE.rec = null; DICTEE.annule = false; DICTEE.morceaux = [];
+  // 15/12 : tant que le
+  // navigateur ouvre le micro (≈ 1 s sur un Mac), la bille reste grise avec « Un instant… » ; bleue + chrono = il écoute
+  DICTEE.debut = Date.now(); DICTEE.journal = []; DICTEE.etat = "ecoute"; DICTEE.envoi = false; DICTEE.depart = partait ? {...ouJeSuis(), brouillon: "", pieces: []} : ouJeSuis();
+  if(DICTEE.finPrec) noteDictee(`précédente finie il y a ${Math.round((Date.now() - DICTEE.finPrec) / 1000)} s`);
+  DICTEE.ouvre = !DICTEE.flux?.getAudioTracks().some(x => x.readyState === "live"); majMicro();
+  clearInterval(DICTEE.minuteur); DICTEE.minuteur = setInterval(chronoMicro, 500);
+  // 17/12 : sur l'iPhone, la
+  // reconnaissance vocale de la dictée d'avant met un instant à rendre le micro ; ouvert trop tôt, le nouveau micro reste muet
+  await DICTEE.recoLibre;
+  if(jeton !== DICTEE.ouvertures || DICTEE.etat !== "ecoute") return;
+  if(!await brancherMicro(jeton)) return;
+  // 06/11 : le serveur prépare son relais (Claude Haiku) pendant qu'on parle, s'il en aura besoin : ≈ 2 s gagnées
+  fetch(DICTEE_URL + "/prechauffer", {method: "POST"}).catch(() => {});
+  directDemarrer(); majMicro();  // la bille suit maintenant la voix
+  surveillerMicro(jeton);
+}
+const nouvelleRef = () => (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)).padEnd(12, "0");
+/* 25/12 : pendant qu'il parle, le son part par paquets d'environ 5 s ; le serveur écrit les passages finis
+   et il ne reste que la fin à l'arrêt. Un paquet perdu ne gêne rien : le son complet part toujours à la fin (transcrireSur). */
+async function envoyerAvance(av){
+  if(av.vol || av.recu < 0 || DICTEE.avance !== av || DICTEE.etat !== "ecoute" || Date.now() - (av.le || DICTEE.debut) < 5000) return;
+  const suite = new Blob(DICTEE.morceaux).slice(av.recu); if(!suite.size) return;
+  av.vol = true; av.le = Date.now();
+  try{
+    const r = await fetch(`${DICTEE_URL}/avance?ref=${av.ref}&de=${av.recu}`, {method: "POST", body: suite, headers: {"Content-Type": "application/octet-stream"}, signal: av.ctrl.signal}).then(x => x.json());
+    av.recu = r.ok ? r.recu : -1;
+  }catch(e){}  // réseau : on réessaie au paquet suivant, le serveur dit où il en est
+  av.vol = false;
+}
+// ouvre le micro (s'il ne l'est pas) et lance l'enregistrement ; false si l'ouverture a échoué ou ne sert plus
+async function brancherMicro(jeton){
+  DICTEE.sonEntendu = false;
   if(!DICTEE.flux?.getAudioTracks().some(x => x.readyState === "live")){
-    try{ DICTEE.flux = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); }
-    catch(e){ DICTEE.flux = null; fermerSon(); return CK.toast(e.name === "NotAllowedError" ? "Micro refusé : autorise-le pour le Cockpit dans les réglages" : "Micro introuvable"); }
-  }
+    let flux = null;
+    try{ flux = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); }
+    catch(e){
+      if(jeton !== DICTEE.ouvertures) return false;
+      clearInterval(DICTEE.minuteur); DICTEE.flux = null; fermerSon(); DICTEE.ouvre = false; DICTEE.etat = "repos"; majMicro();
+      CK.toast(e.name === "NotAllowedError" ? "Micro refusé : autorise-le pour le Cockpit dans les réglages" : "Micro introuvable"); return false;
+    }
+    // arrêtée (croix, Échap, 2e toucher) ou relancée pendant l'ouverture : ce micro-là ne sert plus
+    if(jeton !== DICTEE.ouvertures || DICTEE.etat !== "ecoute"){ flux.getTracks().forEach(x => x.stop()); return false; }
+    DICTEE.flux = flux; noteDictee("micro ouvert"); DICTEE.ouvre = false; DICTEE.debut = Date.now(); majOuvre();
+  } else noteDictee("micro déjà ouvert");
+  // l'iPhone peut couper le micro de l'enregistrement (ex. quand sa reconnaissance vocale le prend) : on le note, et on rend
+  // le micro à l'enregistrement en arrêtant le direct (le texte propre compte plus que l'aperçu)
+  DICTEE.flux.getAudioTracks().forEach(tr => { tr.onmute = () => { noteDictee("micro coupé (mute)"); if(DICTEE.reco){ noteDictee("direct arrêté pour rendre le micro"); directVider(); } };
+    tr.onunmute = () => noteDictee("micro rendu"); tr.onended = () => noteDictee("micro fermé (ended)"); if(tr.muted) noteDictee("micro déjà coupé à l'ouverture"); });
   const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find(x => MediaRecorder.isTypeSupported(x)) || "";
   DICTEE.rec = new MediaRecorder(DICTEE.flux, type ? {mimeType: type} : undefined);
   DICTEE.morceaux = [];
-  DICTEE.rec.ondataavailable = e => { if(e.data.size) DICTEE.morceaux.push(e.data); };
+  const av = DICTEE.avance = {ref: nouvelleRef(), recu: 0, vol: false, ctrl: new AbortController()};
+  DICTEE.rec.ondataavailable = e => { if(e.data.size) DICTEE.morceaux.push(e.data); envoyerAvance(av); };
   DICTEE.rec.onstop = transcrireMicro;
   DICTEE.rec.start(1000);
-  // 06/11 : le serveur prépare son relais (Claude Haiku) pendant qu'on parle, s'il en aura besoin : ≈ 2 s gagnées
-  fetch(DICTEE_URL + "/prechauffer", {method: "POST"}).catch(() => {});
-  DICTEE.debut = Date.now(); DICTEE.etat = "ecoute"; DICTEE.envoi = false; majMicro(); chronoMicro();
-  DICTEE.minuteur = setInterval(chronoMicro, 500);
+  return true;
+}
+/* 17/12. Bug connu de Safari iPhone quand l'enregistrement et la
+   reconnaissance d'Apple tournent ensemble. Garde-fou : 2 s après l'ouverture, ni son (bille) ni enregistrement → arrêt + message. */
+function surveillerMicro(jeton, essai = 0){
+  clearTimeout(DICTEE.garde);
+  const vivant = () => jeton === DICTEE.ouvertures && DICTEE.etat === "ecoute" && DICTEE.rec;
+  DICTEE.garde = setTimeout(() => {
+    if(!vivant()) return;
+    try{ DICTEE.rec.requestData(); }catch(e){}
+    DICTEE.garde = setTimeout(async () => {
+      if(!vivant()) return;
+      const octets = DICTEE.morceaux.reduce((s, b) => s + b.size, 0);
+      const tr = DICTEE.flux?.getAudioTracks()[0];
+      noteDictee(`contrôle ${essai}: ${octets} o, son ${DICTEE.sonEntendu ? "oui" : "non"}, moteur ${DICTEE.ac?.state || "aucun"}, piste ${tr?.readyState || "?"}${tr?.muted ? " muette" : ""}`);
+      if(octets >= 1000 || DICTEE.sonEntendu) return;  // le micro marche
+      noteDictee(`micro muet (${octets} o)`);
+      // rouvrir ne sert à rien (essai du 17/12 sur l'iPhone : 2 réouvertures, toujours muet) : seule la relance de l'appli répare
+      const r = DICTEE.rec; r.onstop = null; r.ondataavailable = null; try{ r.stop(); }catch(e){}
+      DICTEE.rec = null; directVider(); couperMicro();
+      envoyerDiag("micro muet, arrêtée");
+      clearInterval(DICTEE.minuteur); DICTEE.etat = "repos"; DICTEE.envoi = false; DICTEE.ptt = false; DICTEE.cible = null; DICTEE.ouvre = false;
+      majMicro(); CK.toast(SUR_IOS ? "L'iPhone a bloqué le micro : ferme l'appli puis rouvre-la" : "Le micro n'envoie aucun son : vérifie lequel est choisi dans les réglages de l'ordinateur");
+    }, 300);
+  }, 2000);
+}
+/* Journal de la dictée : chaque étape est notée (ouverture du micro, micro coupé par l'iPhone, erreurs du direct, raison de
+   l'arrêt). Si la dictée rate, la liste sort dans la console du navigateur ; rien ne part sur le serveur. */
+function noteDictee(x){ if(DICTEE.journal) DICTEE.journal.push(`${Date.now() - DICTEE.debut} ${x}`); }
+function envoyerDiag(issue, plus){
+  const j = DICTEE.journal || []; DICTEE.journal = null;
+  console.debug("dictée :", issue, plus || "", j.slice(-25));
+}
+// fin de l'écoute : transcrire ; si le micro n'était pas encore ouvert, rien n'a été enregistré → annulée
+function arreterEcoute(pourquoi){
+  clearTimeout(DICTEE.garde); noteDictee("fin:" + pourquoi);
+  if(DICTEE.rec && DICTEE.rec.state !== "inactive") return DICTEE.rec.stop();
+  envoyerDiag("arrêtée avant l'ouverture du micro");
+  if(DICTEE.etat !== "ecoute") return;
+  clearInterval(DICTEE.minuteur); DICTEE.annule = false; DICTEE.envoi = false; DICTEE.ptt = false; DICTEE.cible = null; DICTEE.ouvre = false;
+  DICTEE.etat = "repos"; directVider(); majMicro(); CK.toast("Dictée annulée");
+}
+/* 16/12 : la flèche (ou Entrée) pendant l'écoute note la conversation affichée À CE MOMENT-LÀ.
+   Avant, le message partait vers celle affichée à la fin de la transcription : passé sur la liste ou une autre conversation entre-temps,
+   il atterrissait ailleurs (ou dans une conversation neuve). */
+function envoiApresDictee(){
+  DICTEE.envoi = true;
+  // 25/12 : la conversation où le micro a été
+  // touché l'emporte, même s'il a changé d'écran en parlant
+  const ici = ouJeSuis(), d = DICTEE.depart;
+  DICTEE.pour = d && (d.conv !== ici.conv || d.nouv !== ici.nouv) ? d : ici;
+}
+function ouJeSuis(){
+  return {conv: COURANTE, nouv: NOUV_F, lien: !NOUV_F && META?.statut === "neuf" && META.lien ? META.lien : null, brouillon: BROUILLON, pieces: PIECES};
+}
+/* 25/12 : le serveur avait écrit le texte, mais
+   la liaison était coupée (page rechargée, fenêtre fermée, appli mise de côté). Chaque vocal a un numéro (ref) et reste noté sur
+   l'appareil jusqu'à son arrivée : liaison coupée → on redemande le résultat ; page disparue → la suivante le reprend et l'envoie
+   dans la conversation où il a été dicté. Un verrou du navigateur dit quelle page s'en occupe (rendu tout seul si elle disparaît). */
+const CLE_ATTENTE = "ck-dictee-attente", ATTENTE_MAX = 2 * 3600e3;
+function lireAttentes(){ try{ return JSON.parse(lireLocal(CLE_ATTENTE) || "{}"); }catch(e){ return {}; } }
+const cacheSon = f => window.caches ? caches.open("ck-dictee").then(f).catch(() => null) : Promise.resolve(null);
+function noterAttente(ref, d, audio){
+  ecrireLocal(CLE_ATTENTE, JSON.stringify({...lireAttentes(), [ref]: d}));
+  cacheSon(c => c.put("/dictee-son/" + ref, new Response(audio)));
+}
+function retirerAttente(ref){
+  const a = lireAttentes(); delete a[ref]; ecrireLocal(CLE_ATTENTE, Object.keys(a).length ? JSON.stringify(a) : "");
+  cacheSon(c => c.delete("/dictee-son/" + ref));
+}
+// rend la fonction qui libère le vocal, ou null si une autre page s'en occupe déjà
+function prendreAttente(ref){
+  return new Promise(ok => {
+    if(!navigator.locks) return ok(() => {});
+    navigator.locks.request("ck-dictee-" + ref, {ifAvailable: true}, v => v ? new Promise(fin => ok(fin)) : ok(null)).catch(() => ok(() => {}));
+  });
+}
+async function transcrireSur(audio, ref, signal){
+  let envoyer = !!audio;
+  for(let n = 0; n < 80; n++){
+    if(signal?.aborted) return {ok: false, annulee: true};
+    try{
+      if(envoyer){
+        envoyer = false;
+        return await fetch(`${DICTEE_URL}/transcrire?source=cockpit&ref=${ref}`, {method: "POST", body: audio, headers: {"Content-Type": audio.type}, signal}).then(x => x.json());
+      }
+      const x = await fetch(`${DICTEE_URL}/resultat?ref=${ref}`, {cache: "no-store", signal}).then(x => x.json());
+      if(x.etat === "pret" || x.etat === "rate") return x;
+      if(x.etat === "inconnu"){  // le son n'est jamais arrivé au serveur : on le renvoie
+        audio = audio || await cacheSon(c => c.match("/dictee-son/" + ref).then(y => y && y.blob()));
+        if(!audio) return {ok: false, erreur: "le son n'est pas arrivé"};
+        envoyer = true;
+      }
+    }catch(e){}
+    await new Promise(ok => setTimeout(ok, n < 3 ? 700 : 1500));
+  }
+  return {ok: false, injoignable: true, erreur: "serveur de dictée injoignable"};
+}
+// envoi d'un message ; un vocal (ref) est retenté si le réseau lâche : le serveur reconnaît son numéro et ne l'écrit pas deux fois
+async function posterMessage(corps){
+  for(let n = 0; ; n++){
+    try{ return await CK.poster("claude/message", corps); }
+    catch(e){ if(!corps.ref || n >= 5) return {ok: false, erreur: "Pas de réseau"}; await new Promise(ok => setTimeout(ok, 1500)); }
+  }
+}
+let REPRISE = false;
+async function reprendreAttentes(){
+  if(REPRISE || document.hidden) return;
+  const refs = Object.keys(lireAttentes()); if(!refs.length) return;
+  REPRISE = true;
+  try{
+    for(const ref of refs){
+      const lacher = await prendreAttente(ref); if(!lacher) continue;
+      try{
+        const d = lireAttentes()[ref]; if(!d) continue;
+        if(Date.now() - d.le > ATTENTE_MAX){ retirerAttente(ref); continue; }  // trop vieux : le bandeau « Remettre » prend le relais
+        const r = await transcrireSur(null, ref);
+        if(r.injoignable) continue;  // on réessaiera
+        if(r.ok && r.texte && r.vu !== "remise" && r.vu !== "ignoree") await livrerAttente(d, r, ref);
+        retirerAttente(ref);
+      } finally{ lacher(); }
+    }
+  } finally{ REPRISE = false; rendreOubliees(); }
+}
+async function livrerAttente(d, r, ref){
+  const ici = document.getElementById("cl-texte") && d.pour.conv === COURANTE && !NOUV_F;
+  if(!d.envoi && !ici) return;  // dicté pour relire, dans un écran qui n'est plus là : le bandeau « Remettre » le propose
+  DICTEE.ids.push(r.id); dicteeVue(r.id, "recue");
+  // pas de « Tu voulais dire… ? » après une coupure : le vocal part avec la version la plus probable, sans rien attendre
+  if(!d.envoi || d.pieces){ poserTexte(r.texte); return CK.toast(d.pieces ? "Vocal remis dans la saisie : vérifie la pièce jointe" : "Dicté"); }
+  await envoyerAilleurs({...d.pour, pieces: []}, r.texte, ref);
+  if(d.pour.conv && d.pour.conv === COURANTE) lireConv();
+}
+setInterval(reprendreAttentes, 5000);
+setTimeout(reprendreAttentes, 1500);
+document.addEventListener("visibilitychange", reprendreAttentes);
+// la transcription est finie mais on a changé d'écran : le message part quand même vers la conversation de départ, sans toucher à l'écran ouvert
+async function envoyerAilleurs(pour, dicte, ref){
+  const texte = [pour.brouillon.trim(), dicte.trim()].filter(Boolean).join(" ");
+  if(!texte) return;
+  const images = pour.pieces.filter(p => !p.fichier).map(p => ({type: p.type, data: p.data}));
+  const fichiers = pour.pieces.filter(p => p.fichier).map(p => p.partage ? {nom: p.nom, type: p.type, partage: p.partage} : {nom: p.nom, type: p.type, data: p.data});
+  const cible = pour.lien || (pour.conv && !pour.nouv ? {id: pour.conv} : {});
+  const r = await posterMessage({...cible, ref, texte, images, fichiers, mode: REGLAGES.mode, modele: REGLAGES.modele, effort: REGLAGES.effort, compte: REGLAGES.compte});
+  const t = document.getElementById("cl-texte");
+  if(!r.ok){  // rien de perdu : le texte revient dans la saisie
+    BROUILLON = (BROUILLON.trim() && BROUILLON !== pour.brouillon ? BROUILLON.trimEnd() + "\n\n" : "") + texte;
+    if(t){ t.value = BROUILLON; t.dispatchEvent(new Event("input")); }
+    return CK.toast((r.erreur || "Envoi impossible") + " : ton vocal est remis dans la saisie");
+  }
+  apprendreDictee(texte);
+  // le brouillon et les pièces de la conversation de départ sont partis avec : ils ne restent pas dans l'écran ouvert
+  if(BROUILLON === pour.brouillon && pour.brouillon){ BROUILLON = ""; if(t){ t.value = ""; t.dispatchEvent(new Event("input")); } }
+  if(PIECES === pour.pieces && PIECES.length){ PIECES = []; majApercus(); }
+  LISTE_LUE = 0;
+  const titre = (CONVS || []).find(c => c.id === r.id)?.titre;
+  CK.toast(titre ? `Vocal envoyé dans « ${titre.length > 40 ? titre.slice(0, 39) + "…" : titre} »` : "Vocal envoyé dans la conversation où tu l'as dicté");
 }
 async function transcrireMicro(){
-  clearInterval(DICTEE.minuteur);
+  clearTimeout(DICTEE.garde); clearInterval(DICTEE.minuteur); DICTEE.finPrec = Date.now(); directArreter();
   // 06/11 : le micro est rendu tout de suite après chaque dictée, quitte à redemander l'accès la fois suivante :
   // gardé 3 min en veille, il privait le raccourci iPhone « Dictée » du micro (enregistrements silencieux)
   couperMicro();
-  const envoi = DICTEE.envoi; DICTEE.envoi = false;
-  if(DICTEE.annule){ DICTEE.annule = false; DICTEE.cible = null; DICTEE.ptt = false; DICTEE.morceaux = []; DICTEE.etat = "repos"; majMicro(); return CK.toast("Dictée annulée"); }
+  const envoi = DICTEE.envoi, pour = envoi ? DICTEE.pour : null; DICTEE.envoi = false; DICTEE.pour = null;
+  if(DICTEE.annule){ DICTEE.annule = false; DICTEE.cible = null; DICTEE.ptt = false; DICTEE.morceaux = []; DICTEE.etat = "repos"; majMicro(); directVider(); return CK.toast("Dictée annulée"); }
   const audio = new Blob(DICTEE.morceaux, {type: DICTEE.rec.mimeType || "audio/webm"});
-  if(Date.now() - DICTEE.debut < 700 || audio.size < 500){ DICTEE.etat = "repos"; majMicro(); return CK.toast("Trop court : touche le micro, parle, puis touche à nouveau"); }
-  DICTEE.etat = "transcrit"; majMicro();
-  let r = null;
-  DICTEE.ctrl = new AbortController();
-  try{ r = await fetch(DICTEE_URL + "/transcrire?source=cockpit", {method: "POST", body: audio, headers: {"Content-Type": audio.type}, signal: DICTEE.ctrl.signal}).then(x => x.json()); }
-  catch(e){ r = {ok: false, erreur: "serveur de dictée injoignable"}; }
-  if(DICTEE.annule){ DICTEE.annule = false; return; }  // annulée pendant la transcription : le texte est jeté
-  DICTEE.etat = "repos"; majMicro();
+  if(Date.now() - DICTEE.debut < 700 || audio.size < 500){
+    envoyerDiag("trop court", {ms: Date.now() - DICTEE.debut, octets: audio.size, morceaux: DICTEE.morceaux.length, type: audio.type});
+    DICTEE.etat = "repos"; directVider(); majMicro(); return CK.toast("Trop court : touche le micro, parle, puis touche à nouveau"); }
+  if((DICTEE.journal || []).some(x => /coupé|erreur|fermé|muet/.test(x))) envoyerDiag("réussie mais avec un souci", {ms: Date.now() - DICTEE.debut, octets: audio.size});
+  else DICTEE.journal = null;
+  // 15/12 : avec le crayon, le texte du direct est posé tout de suite dans la
+  // saisie ; la version corrigée du serveur le remplace en arrivant (avec « Tu voulais dire… ? ») s'il n'y a pas touché.
+  // La flèche / Entrée attend toujours la version corrigée : un message parti ne se corrige plus.
+  const direct = (DICTEE.directBase + " " + DICTEE.directSess).trim();
+  const vite = !envoi && !DICTEE.cible && direct.split(/\s+/).length >= 2 ? poserTexte(direct) : null;
+  if(vite){ DICTEE.etat = "repos"; directVider(); majMicro(); verifEnCours(1); DICTEE.vites.push(vite); }
+  else{ DICTEE.etat = "transcrit"; majMicro(); }
+  // 25/12 : noté sur l'appareil jusqu'à son arrivée (sauf dictée vers une autre zone, ou texte du direct déjà posé)
+  const ref = DICTEE.avance?.ref || nouvelleRef(); DICTEE.avance?.ctrl.abort(); DICTEE.avance = null;
+  const lacher = vite || DICTEE.cible ? null : await prendreAttente(ref);
+  if(lacher){
+    const p = pour || {conv: COURANTE, nouv: NOUV_F, lien: null, brouillon: ""};
+    noterAttente(ref, {le: Date.now(), envoi, pieces: p.pieces?.length || 0, pour: {conv: p.conv, nouv: p.nouv, lien: p.lien, brouillon: p.brouillon}}, audio);
+  }
+  let garder = false;
+  try{ garder = await finirDictee({audio, ref, envoi, pour, vite}); }
+  finally{ if(lacher){ if(!garder) retirerAttente(ref); lacher(); } }
+}
+// renvoie true si le vocal doit rester noté (pas de réseau : il sera repris)
+async function finirDictee({audio, ref, envoi, pour, vite}){
+  const ctrl = new AbortController(); if(!vite) DICTEE.ctrl = ctrl;  // une dictée suivante annulée ne coupe pas cette vérification
+  const r = await transcrireSur(audio, ref, ctrl.signal);
+  if(vite){ finirVite(vite, r); return false; }
+  if(ctrl.signal.aborted) return false;  // annulée pendant la transcription : le texte est jeté
+  DICTEE.etat = "repos"; directVider(); majMicro();
+  if(r.injoignable && !DICTEE.cible){ CK.toast(envoi ? "Pas de réseau : ton vocal partira dès que ça revient" : "Pas de réseau : ton vocal reviendra dès que possible"); return true; }
   if(!r.ok) return CK.toast("Dictée ratée : " + (r.erreur || "erreur"));
   if(!r.texte) return CK.toast(r.moteur === "silence" ? "Aucun son reçu : le micro n'a rien capté" : "Je n'ai rien entendu");
   DICTEE.ids.push(r.id); if(r.id) dicteeVue(r.id, "recue");
   // 06/12 : dictée lancée par double Fn dans une autre zone de texte du Cockpit → le texte va dans cette zone
   const cible = DICTEE.cible; DICTEE.cible = null;
   const t0 = document.getElementById("cl-texte"), pos0 = t0 && document.activeElement === t0 ? t0.selectionStart : null;
-  // 08/12 : un mot douteux → « Tu voulais dire… ? » avant d'écrire ou d'envoyer, même avec Entrée
-  if(r.doutes?.length) r.texte = await demanderDoutes(r, envoi);
-  if(cible && cible.isConnected && cible.id !== "cl-texte") return ecrireDans(cible, r.texte, r.ms, envoi);
-  const t = document.getElementById("cl-texte");
-  const avant = t ? t.value : BROUILLON;
-  // au curseur s'il est dans la zone de saisie, sinon à la fin
-  const pos = t && pos0 !== null && pos0 <= avant.length ? pos0 : avant.length;
-  const g = avant.slice(0, pos), d = avant.slice(pos);
-  const ajout = (g && !/\s$/.test(g) ? " " : "") + r.texte + (d && !/^\s/.test(d) ? " " : "");
-  BROUILLON = g + ajout + d;
-  if(t){ t.value = BROUILLON; t.dispatchEvent(new Event("input")); try{ t.setSelectionRange(pos + ajout.length, pos + ajout.length); }catch(e){} }
+  // 08/12 : un mot douteux → les choix avant d'envoyer, même avec Entrée ; 25/12 : dans un bandeau, texte déjà posé
+  if(envoi && pour && !cible && (pour.conv !== COURANTE || pour.nouv !== NOUV_F)) { await envoyerAilleurs(pour, r.texte, ref); return false; }
+  if(cible && cible.isConnected && cible.id !== "cl-texte"){
+    if(!r.doutes?.length || cible.isContentEditable) return ecrireDans(cible, r.texte, r.ms, envoi);
+    const debut = ecrireDans(cible, r.texte, r.ms, false, true);
+    const {issue} = await poserDoutes(r, debut, {zone: cible, attend: envoi});
+    if(envoi && issue === "fini") validerZone(cible);
+    return false;
+  }
+  const pose = poserTexte(r.texte, pos0);
+  if(r.doutes?.length){
+    const a = poserDoutes(r, pose.debut, envoi ? {attend: true, pour} : {});
+    if(!envoi) return false;
+    const {issue, texte} = await a;
+    if(issue === "ailleurs") await envoyerAilleurs(pour, texte, ref);
+    if(issue !== "fini") return false;
+  }
   // 04/12 : le bouton envoyer pendant l'écoute = transcrire puis envoyer tout de suite, sans relecture
-  if(envoi) return (NOUV_F ? envoyerNouvelle : envoyer)(BROUILLON);
+  if(envoi){ await (NOUV_F ? envoyerNouvelle(BROUILLON, ref) : envoyer(BROUILLON, undefined, undefined, undefined, ref)); return false; }
   CK.toast(`Dicté (${(r.ms / 1000).toFixed(1)} s)`);
 }
-/* 08/12 (demande : « lorsqu'il y a un mot que tu ne comprends pas, rajoute une fenêtre : j'ai entendu ça dans cette phrase,
-   est-ce que tu voulais dire ça ou ça ? Ou sinon, écris-moi ce que tu voulais dire ») : le serveur de dictée renvoie au plus
+// écrit le texte dicté au curseur s'il est dans la zone de saisie, sinon à la fin ; renvoie où il a été posé
+function poserTexte(texte, pos0){
+  const t = document.getElementById("cl-texte");
+  if(pos0 === undefined) pos0 = t && document.activeElement === t ? t.selectionStart : null;
+  const avant = t ? t.value : BROUILLON;
+  const pos = t && pos0 !== null && pos0 <= avant.length ? pos0 : avant.length;
+  const g = avant.slice(0, pos), d = avant.slice(pos);
+  const ajout = (g && !/\s$/.test(g) ? " " : "") + texte + (d && !/^\s/.test(d) ? " " : "");
+  BROUILLON = g + ajout + d;
+  if(t){ t.value = BROUILLON; t.dispatchEvent(new Event("input")); try{ t.setSelectionRange(pos + ajout.length, pos + ajout.length); }catch(e){} }
+  return {debut: pos + ajout.indexOf(texte), texte, valeur: BROUILLON, envoye: null};
+}
+function verifEnCours(plus){
+  DICTEE.verifs = Math.max(0, (DICTEE.verifs || 0) + plus);
+  document.getElementById("cl-form")?.classList.toggle("cl-verif", DICTEE.verifs > 0);
+}
+// la version corrigée arrive après le texte du direct (crayon)
+async function finirVite(v, r){
+  verifEnCours(-1);
+  if(r.id) dicteeVue(r.id, "recue");
+  const fin = () => DICTEE.vites.splice(DICTEE.vites.indexOf(v), 1);
+  if(!r.ok || !r.texte){ fin(); return CK.toast("Correction impossible : je garde le texte du direct"); }
+  // déjà envoyé : le dictionnaire apprend de ce qui est vraiment parti
+  if(v.envoye !== null){ fin(); return fetch(DICTEE_URL + "/correction", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id: r.id, final: v.envoye})}).catch(() => {}); }
+  fin(); DICTEE.ids.push(r.id);
+  const t = document.getElementById("cl-texte"), val = () => t?.isConnected ? t.value : BROUILLON;
+  if(val() !== v.valeur) return CK.toast("Tu as retouché : je garde ton texte");
+  const x = val(); BROUILLON = x.slice(0, v.debut) + r.texte + x.slice(v.debut + v.texte.length);
+  const t2 = document.getElementById("cl-texte");
+  if(t2){ t2.value = BROUILLON; t2.dispatchEvent(new Event("input")); try{ t2.setSelectionRange(v.debut + r.texte.length, v.debut + r.texte.length); }catch(e){} }
+  if(r.doutes?.length) return poserDoutes(r, v.debut);
+  CK.toast(r.texte === v.texte ? "Vérifié : rien à corriger" : "Texte corrigé");
+}
+/* 08/12 : le serveur de dictée renvoie au plus
    2 mots douteux {debut, fin, choix, avant, apres}. Un toucher choisit ; la fenêtre fermée garde la meilleure version.
    Chaque réponse part au dictionnaire (/doute) : le même mot n'est plus demandé ensuite. */
-function demanderDoutes(r, envoi){
-  const doutes = r.doutes.slice(0, 2), choisis = doutes.map(d => d.choix[0]);
-  let i = 0, fini = false;
+/* 25/12 :
+   plus de fenêtre. Le texte est posé tout de suite avec la meilleure version, le mot douteux est surligné, et le bandeau en haut de
+   la zone de saisie propose les choix, un crayon (autre mot) et × (garder). Il ne bloque rien.
+   debut = place du texte dicté dans la zone ; o = {zone : autre zone de texte que la saisie Claude, pour : message qui attend le choix}.
+   Promesse : {issue: "fini"} (choisi ou ×), "annule" (texte retouché ou envoyé à la main), "ailleurs" + texte (on a changé d'écran). */
+let DOUTE = null;
+// page rechargée pendant qu'un message attend le choix : il repart tout seul (reprendreAttentes), donc pas en double dans la saisie
+function brouillonAGarder(){ return DOUTE?.pour ? DOUTE.pour.brouillon : BROUILLON; }
+const zoneDoute = () => DOUTE?.zone || document.getElementById("cl-texte");
+function poserDoutes(r, debut, o = {}){
+  finirDoute();
+  const z = o.zone || document.getElementById("cl-texte"), val = z ? z.value : BROUILLON;
+  const l = r.doutes.slice(0, 2).map(d => ({choix: d.choix, pos: debut + d.debut, mot: r.texte.slice(d.debut, d.fin)})).filter(d => d.mot && val.substr(d.pos, d.mot.length) === d.mot);
+  if(!l.length) return Promise.resolve({issue: "fini"});
   return new Promise(res => {
-    const voile = document.getElementById("voile");
-    const obs = new MutationObserver(() => { if(voile.hidden) finir(); });
-    function finir(){
-      if(fini) return; fini = true; obs.disconnect();
-      let x = r.texte;
-      doutes.map((d, k) => [d, choisis[k]]).sort((a, b) => b[0].debut - a[0].debut).forEach(([d, c]) => { x = x.slice(0, d.debut) + c + x.slice(d.fin); });
-      res(x);
-    }
-    function choisir(c, autre){
-      c = (c || "").trim(); if(!c) return;
-      const d = doutes[i]; choisis[i] = c;
-      fetch(DICTEE_URL + "/doute", {method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({id: r.id, choisi: c, autres: d.choix.filter(x => x !== c)})}).catch(() => {});
-      i++;
-      if(i < doutes.length) return montrer();
-      finir(); CK.fermerFeuille();
-      if(!envoi) CK.toast(autre ? "Noté, je l'écris comme ça" : "C'est noté");
-    }
-    function montrer(){
-      const d = doutes[i];
-      CK.ouvrirFeuille(`<h3>Tu voulais dire… ?</h3>
-        <p class="cl-dt-phrase">${esc(d.avant)}<mark>${esc(d.choix[0])}</mark>${esc(d.apres)}</p>
-        <div class="cl-dt-choix">${d.choix.map((c, k) => `<button type="button" class="btn${k ? "" : " plein"}" data-k="${k}"><kbd>${k + 1}</kbd>${esc(c)}</button>`).join("")}</div>
-        <form class="cl-dt-autre" autocomplete="off"><input type="text" enterkeyhint="done" autocapitalize="off" placeholder="Autre chose : écris le mot" aria-label="Écrire le bon mot"><button type="submit" class="btn">OK</button></form>
-        <p class="petit cl-dt-pied">${doutes.length > 1 ? `${i + 1} sur ${doutes.length} · ` : ""}${envoi ? "J'envoie dès que tu as choisi." : "Je l'écris dès que tu as choisi."} Fermer garde «&nbsp;${esc(d.choix[0])}&nbsp;».</p>`, "cl:doute");
-      const fe = document.getElementById("feuille");
-      fe.querySelectorAll(".cl-dt-choix button").forEach(b => b.onclick = () => choisir(d.choix[+b.dataset.k]));
-      const f = fe.querySelector(".cl-dt-autre");
-      f.onsubmit = e => { e.preventDefault(); choisir(f.querySelector("input").value, true); };
-      fe.onkeydown = e => {
-        if(e.target.tagName === "INPUT" || !/^[1-3]$/.test(e.key) || !d.choix[+e.key - 1]) return;
-        e.preventDefault(); choisir(d.choix[+e.key - 1]);
-      };
-    }
-    montrer();
-    obs.observe(voile, {attributes: true, attributeFilter: ["hidden"]});
+    DOUTE = {id: r.id, l, i: 0, val, debut, long: r.texte.length, pour: o.pour || null, attend: !!o.attend, zone: o.zone || null, crayon: false, res};
+    DOUTE.garde = setInterval(gardeDoute, 700);
+    if(o.zone) o.zone.addEventListener("input", suivreDoute);
+    majDoute();
   });
 }
-function ecrireDans(z, texte, ms, envoi){
+function finirDoute(issue = "fini"){
+  const D = DOUTE; if(!D) return;
+  DOUTE = null; clearInterval(D.garde); D.zone?.removeEventListener("input", suivreDoute);
+  document.getElementById("cl-dt-vol")?.remove();
+  D.res({issue, texte: D.val.substr(D.debut, D.long)});
+  majDoute();
+}
+// message en attente et on part ailleurs : il part avec la meilleure version vers la conversation de départ
+function gardeDoute(){
+  const D = DOUTE; if(!D) return;
+  if(D.zone) return D.zone.isConnected && D.zone.offsetParent ? placerDoute() : finirDoute("annule");
+  const f = document.getElementById("cl-form");
+  if(D.pour && (D.pour.conv !== COURANTE || D.pour.nouv !== NOUV_F || (!f && !NOUV_F))){
+    D.moi = true;  // la saisie est vidée par nous, pas retouchée par lui
+    if(D.pour.nouv){ if(NOUV_BROUILLON === D.val) NOUV_BROUILLON = D.pour.brouillon; }
+    else if(BROUILLON === D.val){ BROUILLON = D.pour.brouillon; const t = document.getElementById("cl-texte"); if(t){ t.value = BROUILLON; t.dispatchEvent(new Event("input")); } }
+    return finirDoute("ailleurs");
+  }
+  if(f && !f.querySelector(".cl-dt")) majDoute(); else placerDoute();
+}
+// on écrit dans la zone : le surlignage suit le mot ; mot effacé = plus de question ; message en attente = à envoyer à la main
+function suivreDoute(){
+  const D = DOUTE, z = zoneDoute(); if(!D || !z || D.moi) return;
+  const n = z.value, v = D.val; if(n === v) return placerDoute();
+  let p = 0; while(p < n.length && p < v.length && n[p] === v[p]) p++;
+  D.l.forEach((d, k) => { if(k < D.i) return;
+    const vise = p <= d.pos ? d.pos + n.length - v.length : d.pos;
+    const a = n.lastIndexOf(d.mot, vise), b = n.indexOf(d.mot, Math.max(0, vise));
+    d.pos = a < 0 ? b : b < 0 ? a : vise - a <= b - vise ? a : b; });
+  D.val = n;
+  const attendait = D.attend || D.pour; D.attend = false; D.pour = null;
+  if(attendait) D.res({issue: "annule"});
+  while(D.i < D.l.length && D.l[D.i].pos < 0) D.i++;
+  if(D.i >= D.l.length) return finirDoute("annule");
+  majDoute();
+}
+function choisirDoute(c){
+  const D = DOUTE, z = zoneDoute(); c = (c || "").trim(); if(!D || !c) return;
+  const d = D.l[D.i], ecart = c.length - d.mot.length;
+  fetch(DICTEE_URL + "/doute", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({id: D.id, choisi: c, autres: d.choix.filter(x => x !== c)})}).catch(() => {});
+  D.val = D.val.slice(0, d.pos) + c + D.val.slice(d.pos + d.mot.length); D.long += ecart;
+  D.l.forEach(x => { if(x.pos > d.pos) x.pos += ecart; });
+  if(z){
+    const cur = z.selectionStart, au = cur === null ? null : cur > d.pos ? Math.max(d.pos, cur + ecart) : cur, champ = document.activeElement?.closest?.(".cl-dt");
+    D.moi = true; z.value = D.val; z.dispatchEvent(new Event("input", {bubbles: true}));
+    try{ if(champ) z.focus({preventScroll: true}); if(au !== null) z.setSelectionRange(au, au); }catch(e){}
+    D.moi = false;
+  }
+  if(!D.zone) BROUILLON = D.val;
+  D.crayon = false; D.i++;
+  if(D.i >= D.l.length) finirDoute(); else majDoute();
+}
+function htmlDoute(){
+  const D = DOUTE; if(!D) return "";
+  const d = D.l[D.i], croix = (quoi, dit) => `<button type="button" class="cl-dt-ic" data-dt="${quoi}" aria-label="${dit}" title="${dit}">${ic2("croix", 18)}</button>`;
+  const note = D.attend ? `<small class="cl-dt-note">Pas encore envoyé : choisis le bon mot</small>` : "";
+  if(D.crayon) return `${note}<div class="cl-dt-l"><input type="text" class="cl-dt-mot" enterkeyhint="done" autocapitalize="off" autocomplete="off" placeholder="Le bon mot" aria-label="Écrire le bon mot à la place de ${esc(d.mot)}"><button type="button" class="cl-dt-ok" data-dt="ok">Remplacer</button>${croix("retour", "Revenir aux choix")}</div>`;
+  return `${note}<div class="cl-dt-l">${d.choix.slice(0, 3).map((c, k) => `<button type="button" class="cl-dt-c${k ? "" : " ok"}" data-dt="${k}" title="${esc(c)}"><span>${esc(c)}</span></button>`).join("")}<button type="button" class="cl-dt-ic" data-dt="crayon" aria-label="Écrire un autre mot" title="Écrire un autre mot"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></svg></button>${croix("garder", `Garder « ${d.mot} »`)}</div>`;
+}
+function majDoute(){
+  const D = DOUTE, t = document.getElementById("cl-texte"), f = document.getElementById("cl-form");
+  f?.querySelectorAll(".cl-dt,.cl-dt-miroir").forEach(e => e.remove());
+  f?.classList.toggle("cl-doute", !!D && !D.zone);
+  if(!D){ CK.socle?.(); return; }
+  let b;
+  if(D.zone){
+    b = document.getElementById("cl-dt-vol");
+    if(!b){ b = document.createElement("div"); b.id = "cl-dt-vol"; b.className = "cl-dt cl-dt-vol"; document.body.append(b); }
+  }else{
+    if(!f || !t) return;
+    b = document.createElement("div"); b.className = "cl-dt"; t.before(b);
+    const m = document.createElement("div"); m.className = "cl-dt-miroir"; m.setAttribute("aria-hidden", "true"); t.after(m);
+    if(!t.dataset.doute){ t.dataset.doute = "1"; t.addEventListener("input", suivreDoute); t.addEventListener("scroll", placerDoute, {passive: true});
+      f.addEventListener("focusin", () => setTimeout(placerDoute)); f.addEventListener("focusout", () => setTimeout(placerDoute)); if(window.ResizeObserver) new ResizeObserver(placerDoute).observe(t); }
+  }
+  b.setAttribute("role", "group"); b.setAttribute("aria-label", "Mot à vérifier"); b.innerHTML = htmlDoute();
+  b.onclick = e => {
+    e.stopPropagation(); const x = e.target.closest("[data-dt]")?.dataset.dt; if(!x || !DOUTE) return;
+    if(x === "garder"){ DOUTE.i++; return DOUTE.i < DOUTE.l.length ? majDoute() : finirDoute(); }
+    if(x === "ok") return b.querySelector("input").value.trim() ? choisirDoute(b.querySelector("input").value) : b.querySelector("input").focus();
+    if(x === "crayon" || x === "retour"){ DOUTE.crayon = x === "crayon"; majDoute();
+      return DOUTE.crayon ? document.querySelector(".cl-dt-mot")?.focus({preventScroll: true}) : zoneDoute()?.focus({preventScroll: true}); }
+    choisirDoute(DOUTE.l[DOUTE.i].choix[+x]);
+  };
+  b.onkeydown = e => {
+    if(e.target.tagName !== "INPUT") return; e.stopPropagation();
+    if(e.key === "Enter" && !e.isComposing){ e.preventDefault(); choisirDoute(e.target.value); }
+    else if(e.key === "Escape"){ e.preventDefault(); b.querySelector('[data-dt="retour"]').click(); }
+  };
+  // toucher le bandeau ne ferme ni n'ouvre le clavier
+  ["pointerdown", "mousedown"].forEach(k => b.addEventListener(k, e => { if(e.target.tagName !== "INPUT") e.preventDefault(); }));
+  placerDoute(); CK.socle?.();
+}
+// le mot surligné : une copie du texte posée exactement sur la zone (qui rend son propre texte transparent) ; bandeau volant : au-dessus de sa zone
+function placerDoute(){
+  const D = DOUTE, z = zoneDoute(); if(!D || !z) return;
+  if(D.zone){
+    const b = document.getElementById("cl-dt-vol"), r = z.getBoundingClientRect(); if(!b) return;
+    b.style.width = Math.min(420, Math.max(280, r.width), innerWidth - 16) + "px";
+    b.style.left = Math.max(8, Math.min(r.left, innerWidth - b.offsetWidth - 8)) + "px";
+    b.style.top = (r.top - b.offsetHeight - 8 > 8 ? r.top - b.offsetHeight - 8 : r.bottom + 8) + "px"; return;
+  }
+  const m = document.querySelector(".cl-dt-miroir"); if(!m) return;
+  const d = D.l[D.i], s = getComputedStyle(z), ios = /iP(hone|ad|od)/.test(navigator.userAgent) ? 3 : 0;  // iPhone : 3 px de marge cachée dans les zones de texte
+  Object.assign(m.style, {left: z.offsetLeft + "px", top: z.offsetTop + "px", width: z.clientWidth + "px", height: z.clientHeight + "px", font: s.font, lineHeight: s.lineHeight, letterSpacing: s.letterSpacing,
+    paddingTop: s.paddingTop, paddingBottom: s.paddingBottom, paddingLeft: parseFloat(s.paddingLeft) + ios + "px", paddingRight: parseFloat(s.paddingRight) + ios + "px"});
+  const h = `${esc(D.val.slice(0, d.pos))}<mark>${esc(d.mot)}</mark>${esc(D.val.slice(d.pos + d.mot.length))}\n`;
+  if(m.dataset.h !== h){ m.innerHTML = h; m.dataset.h = h; }
+  m.scrollTop = z.scrollTop;
+}
+function ecrireDans(z, texte, ms, envoi, muet){
+  let debut = 0;
   try{ z.focus({preventScroll: true}); }catch(e){}
   if(z.isContentEditable){ document.execCommand("insertText", false, texte); }
   else{
     const v = z.value || "", a = z.selectionStart ?? v.length, b = z.selectionEnd ?? a;
     const g = v.slice(0, a), d = v.slice(b);
     const ajout = (g && !/\s$/.test(g) ? " " : "") + texte + (d && !/^\s/.test(d) ? " " : "");
-    z.value = g + ajout + d;
+    z.value = g + ajout + d; debut = a + ajout.indexOf(texte);
     try{ z.setSelectionRange(a + ajout.length, a + ajout.length); }catch(e){}
     z.dispatchEvent(new Event("input", {bubbles: true}));
   }
-  // Entrée pendant l'écoute : on valide la zone comme si l'utilisateur tapait Entrée (formulaire envoyé, sinon touche Entrée simulée)
-  if(envoi){
-    if(z.form && z.tagName === "INPUT") return z.form.requestSubmit();
-    const o = {key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true};
-    if(z.dispatchEvent(new KeyboardEvent("keydown", o)) && z.form) z.form.requestSubmit();
-    z.dispatchEvent(new KeyboardEvent("keyup", o));
-    return;
-  }
-  CK.toast(`Dicté (${(ms / 1000).toFixed(1)} s)`);
+  if(envoi) return validerZone(z);
+  if(!muet) CK.toast(`Dicté (${(ms / 1000).toFixed(1)} s)`);
+  return debut;
 }
-/* 06/12 (demande : « j'appuie deux fois sur Fn dans une zone de texte et ça lance la dictée, avec Whisper j'avais ça ») :
+// Entrée pendant l'écoute : on valide la zone comme si l'utilisateur tapait Entrée (formulaire envoyé, sinon touche Entrée simulée)
+function validerZone(z){
+  if(z.form && z.tagName === "INPUT") return z.form.requestSubmit();
+  const o = {key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true};
+  if(z.dispatchEvent(new KeyboardEvent("keydown", o)) && z.form) z.form.requestSubmit();
+  z.dispatchEvent(new KeyboardEvent("keyup", o));
+}
+/* 06/12 :
    sur le Mac, un petit programme facultatif guette la touche Fn (Chrome ne la transmet pas aux pages) et appelle
    CK_fnDictee() dans l'onglet du Cockpit. 1er double Fn = j'écoute, 2e = j'écris le texte là où est le curseur, Échap = annuler. */
 function zoneTexte(z){
@@ -941,14 +1396,16 @@ function zoneTexte(z){
 window.CK_fnDictee = function(action){
   const a = document.activeElement;
   if(a && a.tagName === "IFRAME"){ try{ if(a.contentWindow.CK_fnDictee) return a.contentWindow.CK_fnDictee(action); }catch(e){} }
+  // 20/12 : le clavier a quitté la fenêtre qui écoute (clic autour) : Fn s'adresse à elle, pas au Cockpit caché derrière
+  if(DICTEE.etat === "repos" && window === top){ const f = fenetreQuiDicte(); if(f) return f.contentWindow.CK_fnDictee(action); }
   if(action === "ptt-fin" || action === "ptt-annule"){
     if(!DICTEE.ptt) return "rien";
     if(DICTEE.etat !== "ecoute"){ DICTEE.pttFin = action; return "attente"; }  // Fn lâché avant que le micro soit prêt
     DICTEE.ptt = false;
     if(action === "ptt-annule"){ annulerDictee(); return "annule"; }
-    DICTEE.rec.stop(); return "fin";
+    arreterEcoute("fn-lache"); return "fin";
   }
-  if(DICTEE.etat === "ecoute"){ if(action === "ptt-debut") return "deja"; DICTEE.rec.stop(); return "fin"; }
+  if(DICTEE.etat === "ecoute"){ if(action === "ptt-debut") return "deja"; arreterEcoute("fn-fn"); return "fin"; }
   if(DICTEE.etat === "transcrit") return "occupe";
   let z = zoneTexte(a) ? a : null;
   if(!z) z = document.getElementById("cl-texte");
@@ -958,7 +1415,7 @@ window.CK_fnDictee = function(action){
   basculerMicro().then(() => {
     if(DICTEE.etat !== "ecoute"){ DICTEE.ptt = false; return; }
     const fin = DICTEE.pttFin; DICTEE.pttFin = "";
-    if(fin){ DICTEE.ptt = false; return fin === "ptt-annule" ? annulerDictee() : DICTEE.rec.stop(); }
+    if(fin){ DICTEE.ptt = false; return fin === "ptt-annule" ? annulerDictee() : arreterEcoute("fn-lache-tot"); }
     if(!DICTEE.ptt) return CK.toast("J'écoute… Entrée envoie, Fn Fn pour relire, Échap annule");
     CK.toast("J'écoute… lâche Fn pour écrire");
   });
@@ -977,20 +1434,22 @@ document.addEventListener("keyup", e => {
   const t = Date.now(); if(t - FN_DERNIER < 450){ FN_DERNIER = 0; window.CK_fnDictee(); } else FN_DERNIER = t;
 }, true);
 // l'appli passe en arrière-plan : on arrête et on transcrit si on parlait, et le micro en veille est coupé
-document.addEventListener("visibilitychange", () => { if(!document.hidden) return; if(DICTEE.etat === "ecoute") DICTEE.rec.stop(); else couperMicro(); });
+document.addEventListener("visibilitychange", () => { if(!document.hidden) return; if(DICTEE.etat === "ecoute") arreterEcoute("page-cachee"); else couperMicro(); });
 function apprendreDictee(texte){
+  DICTEE.vites.forEach(v => { if(v.envoye === null) v.envoye = texte || ""; });
   const ids = DICTEE.ids.splice(0); if(!texte) return;
   ids.forEach(id => fetch(DICTEE_URL + "/correction", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id, final: texte})}).catch(() => {}));
 }
 
 function composer(){
   const bloque = ENVOI;
-  return `<form class="cl-composer" id="cl-form" data-dictee="${DICTEE.etat}">
+  return `<form class="cl-composer${DICTEE.ouvre && DICTEE.etat === "ecoute" ? " cl-ouvre" : ""}" id="cl-form" data-dictee="${DICTEE.etat}">
     <div class="cl-partages" id="cl-partages">${blocPartages()}</div>
     <div class="cl-partages cl-oubliees" id="cl-oubliees">${blocOubliees()}</div>
     <div class="cl-pieces" id="cl-pieces">${apercus()}</div>
+    <div class="cl-direct" id="cl-direct" aria-live="polite" ${DICTEE.directOn ? "" : "hidden"}>${htmlDirect()}</div>
     <textarea id="cl-texte" name="cl-search-message" rows="1" autocomplete="off" autocorrect="on" spellcheck="true" data-form-type="other" data-lpignore="true" enterkeyhint="enter" autocapitalize="sentences" placeholder="${enCours() ? "Écris : Claude le lira à sa prochaine étape" : COURANTE && META?.statut !== "neuf" ? "Réponds à Claude…" : "Demande quelque chose à Claude…"}" aria-label="Message pour Claude">${esc(BROUILLON)}</textarea>
-    <div class="cl-barre" data-dictee="${DICTEE.etat}"><button type="button" class="cl-annuler-dictee" id="cl-annuler" aria-label="Annuler la dictée" title="Annuler la dictée" ${DICTEE.etat === "repos" ? "hidden" : ""}>${ic2("croix", 20, "currentColor", 2.2)}</button><label class="cl-joindre" title="Joindre une image ou un fichier" aria-label="Joindre une image ou un fichier" ${DICTEE.etat !== "repos" ? "hidden" : ""}>${ic2("trombone", 20, "currentColor", 1.9)}<input type="file" id="cl-fichier" multiple hidden></label>${puces()}<div class="cl-onde" id="cl-onde" ${DICTEE.etat === "repos" ? "hidden" : ""} aria-live="polite"><span class="cl-bille-b" aria-hidden="true"></span><b class="cl-onde-t">0:00</b></div><button type="button" class="cl-micro${DICTEE.etat !== "repos" ? " " + DICTEE.etat : ""}" id="cl-micro" aria-label="${DICTEE.etat === "ecoute" ? "Transcrire pour relire" : "Dicter"}">${boutonMicro()}</button><button type="submit" class="cl-envoyer" ${bloque ? "disabled" : ""} aria-label="${DICTEE.etat === "ecoute" ? "Transcrire et envoyer" : "Envoyer"}">${ic2("envoyer", 20, "currentColor", 2.2)}</button></div></form>`;
+    <div class="cl-barre" data-dictee="${DICTEE.etat}"><button type="button" class="cl-annuler-dictee" id="cl-annuler" aria-label="Annuler la dictée" title="Annuler la dictée" ${DICTEE.etat === "repos" ? "hidden" : ""}>${ic2("croix", 20, "currentColor", 2.2)}</button><label class="cl-joindre" title="Joindre une image ou un fichier" aria-label="Joindre une image ou un fichier" ${DICTEE.etat !== "repos" ? "hidden" : ""}>${ic2("trombone", 20, "currentColor", 1.9)}<input type="file" id="cl-fichier" multiple hidden></label>${puces()}<div class="cl-onde" id="cl-onde" ${DICTEE.etat === "repos" ? "hidden" : ""} aria-live="polite"><canvas class="cl-modul" aria-hidden="true"></canvas><b class="cl-onde-t">0:00</b></div>${ctxAnneau()}<button type="button" class="cl-micro${DICTEE.etat !== "repos" ? " " + DICTEE.etat : ""}" id="cl-micro" aria-label="${DICTEE.etat === "ecoute" ? "Transcrire pour relire" : "Dicter"}">${boutonMicro()}</button><button type="submit" class="cl-envoyer" ${bloque ? "disabled" : ""} aria-label="${DICTEE.etat === "ecoute" ? "Transcrire et envoyer" : "Envoyer"}">${ic2("envoyer", 20, "currentColor", 2.2)}</button></div></form>`;
 }
 
 function apercus(){
@@ -1023,11 +1482,13 @@ function brancherPartages(){
     const noms = PARTAGES.map(p => p.nom);
     if(b.dataset.clPartage === "joindre"){
       b.disabled = true; b.textContent = "…";
-      const fichiers = [];
-      for(const p of PARTAGES){ try{ const r = await fetch("claude/partage?f=" + encodeURIComponent(p.nom)); if(!r.ok) continue; const bl = await r.blob();
+      const fichiers = []; let n2 = 0;
+      for(const p of PARTAGES){
+        if(!p.image){ PIECES.push({fichier: true, nom: p.titre || p.nom, type: p.type || "application/octet-stream", partage: p.nom}); n2++; continue; }  // 16/12 : reste sur le serveur, rien à retélécharger
+        try{ const r = await fetch("claude/partage?f=" + encodeURIComponent(p.nom)); if(!r.ok) continue; const bl = await r.blob();
         fichiers.push(new File([bl], p.titre || p.nom, {type: p.type || bl.type || "application/octet-stream"})); }catch(e){} }
       await ajouterPieces(fichiers); majApercus();
-      CK.toast(fichiers.length > 1 ? `${fichiers.length} pièces jointes` : fichiers.length ? "Pièce jointe" : "Rien n'a pu être joint");
+      const nj = fichiers.length + n2; CK.toast(nj > 1 ? `${nj} pièces jointes` : nj ? "Pièce jointe" : "Rien n'a pu être joint");
     } else CK.toast(noms.length > 1 ? "Écartés" : "Écarté");
     PARTAGES = []; const z = document.getElementById("cl-partages"); if(z) z.innerHTML = "";
     CK.poster("claude/partages/pris", {noms});
@@ -1046,7 +1507,8 @@ function dicteeVue(id, comment){
 }
 function dureeDictee(s){ s = Math.round(s); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? " " + String(s % 60).padStart(2, "0") : ""}`; }
 function blocOubliees(){
-  const d = OUBLIEES.filter(x => !DICTEE_VUES.has(x.id) && !DICTEE.ids.includes(x.id)).pop();
+  const attente = lireAttentes();  // en cours de reprise : pas de bandeau, il part tout seul
+  const d = OUBLIEES.filter(x => !attente[x.ref] && !DICTEE_VUES.has(x.id) && !DICTEE.ids.includes(x.id)).pop();
   if(!d) return "";
   const h = new Date(d.le * 1000).toLocaleTimeString("fr-FR", {hour: "2-digit", minute: "2-digit"});
   const debut = d.texte.length > 70 ? d.texte.slice(0, 70).replace(/\s+\S*$/, "") + "…" : d.texte;
@@ -1107,12 +1569,12 @@ function preparer(fichier){
     img.src = url;
   });
 }
-// un fichier qui n'est pas une image part tel quel (50 Mo au plus) : Claude le lit sur le serveur
+// un fichier qui n'est pas une image part tel quel (14/12 : 20 → 150 Mo ; 16/12 : sans limite, au-delà de 20 Mo envoyé à part) : Claude le lit sur le serveur
 const lireFichier = f => new Promise(resolve => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(",")[1] || ""); r.onerror = () => resolve(null); r.readAsDataURL(f); });
 async function ajouterPieces(fichiers){
   const l = [...fichiers];
   if(!l.length) return;
-  if(PIECES.length + l.length > 50) CK.toast("50 pièces jointes au plus par message");   // 06/11 : 6 → 50 (demande : « je veux + »)
+  if(PIECES.length + l.length > 50) CK.toast("50 pièces jointes au plus par message");   // 06/11 : 6 → 50
   for(const f of l.slice(0, Math.max(0, 50 - PIECES.length))){
     if(/^image\/(jpeg|png|webp|gif|heic|heif)/.test(f.type) || (/^image\//.test(f.type) && f.type !== "image/svg+xml")){
       const p = await preparer(f);
@@ -1120,7 +1582,15 @@ async function ajouterPieces(fichiers){
       else if(p.data.length * .75 > 5e6) CK.toast("Image trop lourde, même réduite");
       else PIECES.push(p);
     } else {
-      if(f.size > 50e6){ CK.toast(`${f.name} : trop lourd (50 Mo au plus)`); continue; }
+      if(f.size > 20 * 1024 * 1024){  // 16/12 : gros fichier envoyé tel quel au serveur, sans base64 ni taille maximale
+        CK.toast(`Envoi de ${f.name}…`);
+        try{
+          const r = await fetch("claude/partage?pris=1&nom=" + encodeURIComponent(f.name), {method: "POST", body: f}).then(x => x.json());
+          if(!r.ok) throw new Error(r.erreur || "refusé");
+          PIECES.push({fichier: true, nom: f.name, type: f.type || "application/octet-stream", partage: r.nom});
+        }catch(e){ CK.toast(`${f.name} : pas envoyé (${e.message})`); }
+        continue;
+      }
       const data = await lireFichier(f);
       if(data === null) CK.toast(`${f.name} ne se lit pas`);
       else PIECES.push({fichier: true, nom: f.name, type: f.type || "application/octet-stream", data});
@@ -1145,7 +1615,7 @@ function rendre(){
       <div class="cl-tete">
         <button class="cl-plie-liste" data-cl-plie-liste type="button" aria-label="${listeCachee() ? "Afficher" : "Masquer"} la liste des conversations" title="${listeCachee() ? "Afficher" : "Masquer"} la liste des conversations" aria-pressed="${listeCachee()}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></button>
         <button class="cl-retour" data-cl-retour aria-label="Toutes les conversations">${ic2("retour", 20)}</button>
-        <div class="cl-tete-txt"><h1>${esc(titre)}</h1>${COURANTE ? `<span class="cl-sous-l">${lienTete()}${ctxPuce()}</span>` : `<p class="cl-sous">Claude Code sur ton serveur.</p>`}</div>
+        <div class="cl-tete-txt"><h1>${esc(titre)}</h1>${COURANTE ? `<span class="cl-sous-l">${lienTete()}</span>` : `<p class="cl-sous">Claude Code sur ton serveur.</p>`}</div>
         <button class="cl-recharger" data-cl-recharger aria-label="Recharger le Cockpit" title="Recharger le Cockpit (dernière version)">${ic2("recharger", 19)}</button>
       </div>
       ${ERREUR ? `<div class="cl-info rouge">${esc(ERREUR)}</div>` : ""}
@@ -1159,7 +1629,7 @@ function rendre(){
 /* ---------- feuilles de choix (comme le menu des modes de Claude Code) ---------- */
 function feuilleModele(page = "modeles"){
   const ligne = (k, nom, d, on, extra = "") => `<button data-cl-m="${esc(k)}" aria-pressed="${on}"><span><b>${esc(nom)}${extra}</b>${d ? `<small>${esc(d)}</small>` : ""}</span><i>${on ? ic2("coche", 20, "currentColor", 2.4) : ""}</i></button>`;
-  const actuel = REGLAGES.modele || "opus", fleche = '<i class="chev" aria-hidden="true">›</i>';
+  const actuel = REGLAGES.modele || DEFAUT.modele, fleche = '<i class="chev" aria-hidden="true">›</i>';
   const tete = (titre, retour) => `<div class="cl-f-tete">${retour ? `<button class="cl-f-retour" data-cl-m-page="modeles" aria-label="Retour">${ic2("retour", 20)}</button>` : ""}<h3>${titre}</h3></div>`;
   let html;
   if(page === "effort") html = tete("Effort", true) + `<div class="cl-choix cl-groupe-f">${EFFORTS.map(([k, n, note]) => ligne("e:" + k, n, "", REGLAGES.effort === k,
@@ -1169,6 +1639,7 @@ function feuilleModele(page = "modeles"){
   else html = tete("Sélectionner un modèle") + `<div class="cl-choix cl-groupe-f">${MODELES.map(([k, n, d]) => ligne(k, n, d, actuel === k)).join("")}</div>
     <div class="cl-choix cl-groupe-f"><button data-cl-m-page="effort"><span><b>Effort</b></span><span class="cl-val">${esc(nomEffort(REGLAGES.effort) || "Par défaut")}</span>${fleche}</button></div>
     <div class="cl-choix cl-groupe-f"><button data-cl-m-page="plus"><span><b>Plus de modèles</b>${AUTRES_MODELES.includes(actuel) ? `<small>En ce moment : ${esc(nomModele(actuel))}</small>` : ""}</span>${fleche}</button></div>`;
+  html += noteEconome();
   CK.ouvrirFeuille(html, "cl:modele");
   document.querySelectorAll("[data-cl-m-page]").forEach(b => b.onclick = () => feuilleModele(b.dataset.clMPage));
   document.querySelectorAll("[data-cl-m]").forEach(b => b.onclick = () => {
@@ -1234,7 +1705,7 @@ function brancherPuces(){ document.querySelectorAll("[data-cl-choix]").forEach(b
    modèle/effort/compte, envoyer). Pendant ce temps, l'écran Claude n'a pas de zone de saisie (NOUV_F : une seule, mêmes id) ;
    le brouillon de la conversation ouverte est mis de côté puis rendu. Envoyer = POST claude/message sans id, puis #claude:<id>. */
 function ouvrirNouvelle(reprise){
-  if(!reprise){ NOUV_GARDE = {brouillon: BROUILLON, pieces: PIECES}; BROUILLON = NOUV_BROUILLON; PIECES = []; }
+  if(!reprise){ NOUV_GARDE = {brouillon: BROUILLON, pieces: PIECES, reglages: REGLAGES}; if(ECONOME) REGLAGES = reglagesGardes(); BROUILLON = NOUV_BROUILLON; PIECES = []; }
   NOUV_F = true; NOUV_CHOIX = false;
   const socle = document.getElementById("cl-socle"); if(socle) socle.innerHTML = "";  // l'écran Claude rend sa zone de saisie à la fenêtre
   CK.ouvrirFeuille(`<h3 class="cl-nf-titre">Nouvelle conversation</h3><div class="cl-nf">${composer()}</div>`, "cl:nouvelle");
@@ -1248,7 +1719,7 @@ function ouvrirNouvelle(reprise){
 }
 function finNouvelle(){  // la fenêtre est fermée (×, tirée vers le bas, retour, envoyée) : le brouillon de la conversation revient
   NOUV_F = false;
-  if(NOUV_GARDE){ BROUILLON = NOUV_GARDE.brouillon; PIECES = NOUV_GARDE.pieces; NOUV_GARDE = null; }
+  if(NOUV_GARDE){ BROUILLON = NOUV_GARDE.brouillon; PIECES = NOUV_GARDE.pieces; if(ECONOME) REGLAGES = NOUV_GARDE.reglages; NOUV_GARDE = null; }
   if(document.getElementById("cl")) CK.rendre();
 }
 {
@@ -1263,15 +1734,15 @@ function finNouvelle(){  // la fenêtre est fermée (×, tirée vers le bas, ret
   obs.observe(document.getElementById("voile"), {attributes: true, attributeFilter: ["hidden"]});
   obs.observe(document.getElementById("feuille"), {attributes: true, attributeFilter: ["data-cle"]});
 }
-async function envoyerNouvelle(texte){
+async function envoyerNouvelle(texte, ref){
   texte = (texte || "").trim();
   if((!texte && !PIECES.length) || ENVOI) return;
   ENVOI = true;
   const b = document.querySelector("#feuille .cl-envoyer"); if(b) b.disabled = true;
   const images = PIECES.filter(p => !p.fichier).map(p => ({type: p.type, data: p.data}));
-  const fichiers = PIECES.filter(p => p.fichier).map(p => ({nom: p.nom, type: p.type, data: p.data}));
+  const fichiers = PIECES.filter(p => p.fichier).map(p => p.partage ? {nom: p.nom, type: p.type, partage: p.partage} : {nom: p.nom, type: p.type, data: p.data});
   if(images.length + fichiers.length) CK.toast(images.length + fichiers.length > 1 ? `Envoi de ${images.length + fichiers.length} pièces jointes…` : "Envoi de la pièce jointe…");
-  const r = await CK.poster("claude/message", {texte, images, fichiers, mode: REGLAGES.mode, modele: REGLAGES.modele, effort: REGLAGES.effort, compte: REGLAGES.compte});
+  const r = await posterMessage({ref, texte, images, fichiers, mode: REGLAGES.mode, modele: REGLAGES.modele, effort: REGLAGES.effort, compte: REGLAGES.compte});
   ENVOI = false;
   if(!r.ok || !r.id){ CK.toast(r.erreur || "Envoi impossible"); if(b) b.disabled = false; return; }
   apprendreDictee(texte);
@@ -1340,7 +1811,7 @@ async function suivre(){  // une seule boucle à la fois : chaque appel remplace
 
 // /model, /mode, /compte, /nouveau : comme dans Claude Code, sans envoyer de message
 const COMMANDES = {model: "modele", modele: "modele", "modèle": "modele", mode: "mode", permissions: "mode", compte: "compte", account: "compte"};
-async function envoyer(texte, autoriser, mode, rapide){  // rapide : bouton de réponse rapide (ton brouillon et tes pièces restent)
+async function envoyer(texte, autoriser, mode, rapide, ref){  // rapide : bouton de réponse rapide (ton brouillon et tes pièces restent)
   texte = (texte || "").trim();
   const cmd = /^\/(\S+)\s*$/.exec(texte), quoi = cmd && COMMANDES[cmd[1].toLowerCase()];
   if(quoi || (cmd && /^(nouveau|new|clear)$/i.test(cmd[1]))){
@@ -1352,18 +1823,37 @@ async function envoyer(texte, autoriser, mode, rapide){  // rapide : bouton de r
   ENVOI = true;
   const b = document.querySelector(".cl-envoyer"); if(b) b.disabled = true;
   const images = autoriser || rapide ? [] : PIECES.filter(p => !p.fichier).map(p => ({type: p.type, data: p.data}));
-  const fichiers = autoriser || rapide ? [] : PIECES.filter(p => p.fichier).map(p => ({nom: p.nom, type: p.type, data: p.data}));
+  const fichiers = autoriser || rapide ? [] : PIECES.filter(p => p.fichier).map(p => p.partage ? {nom: p.nom, type: p.type, partage: p.partage} : {nom: p.nom, type: p.type, data: p.data});
   if(images.length + fichiers.length) CK.toast(images.length + fichiers.length > 1 ? `Envoi de ${images.length + fichiers.length} pièces jointes…` : "Envoi de la pièce jointe…");
   const cible = META?.statut === "neuf" && META.lien ? META.lien : {id: COURANTE || undefined};
-  const r = await CK.poster("claude/message", {...cible, texte, images, fichiers, autoriser, mode: mode || REGLAGES.mode, modele: REGLAGES.modele, effort: REGLAGES.effort, compte: REGLAGES.compte});
+  // 15/12 : dans une conversation
+  // ouverte où Claude ne travaille pas, le message s'affiche dans le fil et la saisie se vide AU TOUCHER, pendant les deux allers-
+  // retours avec le serveur (lancer le tour, relire la conversation) ; en cas d'échec, le texte revient dans la saisie
+  const t0 = document.getElementById("cl-texte");
+  const tot = COURANTE && document.getElementById("cl-fil") && !enCours() && !FILE.length && META?.statut !== "neuf" && !autoriser;
+  if(tot){
+    // 25/12 : sans texte, le serveur écrit « Regarde l'image jointe. » (claude_cockpit.py) : même phrase ici, sinon la bulle
+    // provisoire n'est pas reconnue et les pièces s'affichent en double pendant 90 s
+    const vu = texte || (images.length ? (images.length > 1 ? "Regarde les images jointes." : "Regarde l'image jointe.") : fichiers.length > 1 ? "Regarde les fichiers joints." : "Regarde le fichier joint.");
+    EN_ENVOI = {texte: vu, le: Date.now() / 1000, ims: images.length ? PIECES.filter(p => !p.fichier).map(p => p.apercu) : [], n: fichiers.length};
+    if(t0 && !rapide){ t0.value = ""; t0.dispatchEvent(new Event("input")); }
+    rafraichirFil(); auBas();
+  }
+  const r = await posterMessage({...cible, ref, texte, images, fichiers, autoriser, mode: mode || REGLAGES.mode, modele: REGLAGES.modele, effort: REGLAGES.effort, compte: REGLAGES.compte});
   ENVOI = false;
-  if(!r.ok){ CK.toast(r.erreur || "Envoi impossible"); if(b) b.disabled = false; return; }
+  if(!r.ok){
+    if(tot){ EN_ENVOI = null; const t = document.getElementById("cl-texte"); if(t && !rapide && !t.value){ t.value = texte; t.dispatchEvent(new Event("input")); } rafraichirFil(); }
+    CK.toast(r.erreur || "Envoi impossible"); if(b) b.disabled = false; return;
+  }
   if(!rapide) apprendreDictee(texte);
   if(!rapide){ BROUILLON = ""; if(!autoriser) PIECES = []; }
   const nouvelle = r.id !== COURANTE;
   if(nouvelle){ ouvrir(r.id); history.state?.clNouv ? history.replaceState({cl: 1}, "", "#claude:" + r.id) : history.pushState({cl: 1}, "", "#claude:" + r.id); }  // « retour » : la liste
   if(r.glisse) CK.toast("Claude le lira à sa prochaine étape, sans s'arrêter");
   if(r.en_file) CK.toast(r.en_file > 1 ? `En attente : il partira après les ${r.en_file - 1} autres` : "En attente : il partira quand Claude aura fini");
+  // 15/12 : le serveur n'écrit le message dans la conversation qu'au démarrage de Claude (≈ 1 à 2 s après) : la bulle reste
+  // affichée jusque-là (rendreEvts la retire quand le vrai message est dans le fil), sinon « Claude travaille » arrivait seul
+  if(EN_ENVOI) EN_ENVOI.ok = true;
   await lireConv(); LISTE_LUE = 0;
   const t = document.getElementById("cl-texte");
   if(nouvelle || !t) CK.rendre();
@@ -1382,6 +1872,7 @@ function brancherFil(){
     b.disabled = true; b.lastChild.textContent = " J'arrête Claude…";
     const r = await CK.poster("claude/message", {id: COURANTE, texte: e.texte, interrompre: true, mode: e.mode || REGLAGES.mode, modele: REGLAGES.modele, effort: REGLAGES.effort, compte: REGLAGES.compte});
     if(!r.ok){ b.disabled = false; b.lastChild.textContent = " Arrêter et envoyer maintenant"; return CK.toast(r.erreur || "Impossible d'arrêter Claude"); }
+    if(r.assistant){ b.remove(); return CK.toast("Un assistant travaille : Claude lira ton message à sa prochaine étape, sans rien couper"); }  // 16/12
     CK.toast(r.glisse ? "Claude venait de finir : il le lit maintenant" : "Claude repart sur ton message"); await lireConv(); rafraichirFil(); auBas();
   });
   document.querySelectorAll("[data-cl-groupe]").forEach(b => b.onclick = () => { const k = b.dataset.clGroupe; GROUPES.has(k) ? GROUPES.delete(k) : GROUPES.add(k); rafraichirFil(); });
@@ -1397,6 +1888,8 @@ function brancherFil(){
     b.disabled = true;
     const r = await CK.poster("claude/file", {id: COURANTE, fid: b.dataset.fid, action: b.dataset.clFile});
     if(!r.ok) CK.toast(r.erreur || "Impossible");
+    else if(r.assistant) CK.toast(r.glisse ? "Un assistant travaille : Claude lira ton message à sa prochaine étape, sans rien couper"
+      : "Un assistant travaille : ton message part dès qu'il a fini, sans rien couper");  // 16/12 : plus d'arrêt en plein travail
     else if(r.texte !== undefined){  // retiré : le texte revient dans la zone de saisie
       const t = document.getElementById("cl-texte");
       BROUILLON = (BROUILLON.trim() ? BROUILLON.trimEnd() + "\n\n" : "") + r.texte;
@@ -1526,7 +2019,7 @@ function feuilleListe(){
 }
 
 /* ---------- supprimer, renommer (comme le menu « ⋯ » des sessions de Claude Code) ---------- */
-const recharger = () => { ecrireLocal("ck-claude-brouillon", BROUILLON); location.reload(); };
+const recharger = () => { ecrireLocal("ck-claude-brouillon", brouillonAGarder()); location.reload(); };
 CK.rechargerPage = recharger;  // la pastille « Nouvelle version » (index.html) garde aussi le brouillon de Claude
 function feuilleConv(id, tete){
   const c = (CONVS || []).find(x => x.id === id) || (tete && META ? {...META, id} : null); if(!c) return;
@@ -1618,7 +2111,8 @@ function brancher(){
 
 // la zone de saisie (texte, trombone, micro, puces, envoyer) : celle de l'écran Claude, ou celle de la fenêtre « Nouvelle conversation »
 // (une seule à la fois dans la page : mêmes id) ; envoi = envoyer (conversation ouverte) ou envoyerNouvelle (fenêtre)
-function brancherSaisie(envoi){
+function brancherSaisie(envoyerMsg){
+  const envoi = x => { finirDoute("annule"); envoyerMsg(x); };  // il envoie sans choisir : le message part tel quel
   const t = document.getElementById("cl-texte"), f = document.getElementById("cl-form"); if(!t || !f) return;
 
   const ajuster = () => { t.style.height = "auto"; t.style.height = Math.min(220, t.scrollHeight) + "px"; };
@@ -1629,7 +2123,9 @@ function brancherSaisie(envoi){
     // ne se passe (pas de brouillon perdu ni de conversation fermée par mégarde)
     else if(e.key === "Escape" && !e.isComposing && !t.value.trim() && !PIECES.length){ e.preventDefault(); t.blur(); }
   };
-  f.onsubmit = e => { e.preventDefault(); if(DICTEE.etat === "ecoute"){ DICTEE.envoi = true; return DICTEE.rec.stop(); } if(DICTEE.etat === "transcrit") return; envoi(t.value); };
+  f.onsubmit = e => { e.preventDefault(); if(DICTEE.etat === "ecoute"){ envoiApresDictee(); return arreterEcoute("fleche"); } if(DICTEE.etat === "transcrit") return;
+    if(document.activeElement?.classList.contains("cl-dt-mot")) return choisirDoute(document.activeElement.value);  // « OK » du clavier iPhone
+    envoi(t.value); };
   f.onclick = e => { if(e.target === f || e.target.closest(".cl-pieces:empty")) t.focus(); };  // toucher le bord de la zone de saisie l'active aussi
   document.getElementById("cl-fichier").onchange = e => { ajouterPieces(e.target.files); e.target.value = ""; try{ t.focus({preventScroll: true}); }catch(x){} };
   // toucher le trombone ne doit pas fermer le clavier (29/10) : on garde le focus dans la zone de saisie, et on ouvre le choix
@@ -1649,7 +2145,7 @@ function brancherSaisie(envoi){
   }
   // (les puces ouvrent une fenêtre de choix : là, le clavier doit se fermer ; seul « envoyer » garde aussi le clavier)
   document.querySelectorAll(".cl-envoyer").forEach(b => ["pointerdown", "mousedown"].forEach(k => b.addEventListener(k, e => { if(document.activeElement === t || !b.closest(".cl-composer")?.matches(":focus-within")) e.preventDefault(); })));  // 02/12 : zone réduite d'une fenêtre, le clic n'ouvre pas la zone avant d'envoyer
-  // 17/11 (demande : « quand je colle un message trop long, que ça le transforme en .md en pièce jointe », comme sur claude.ai) :
+  // 17/11 :
   // un collage de plus de 3 000 caractères ou 50 lignes part en fichier « texte-colle-HHMM.md » au lieu de remplir la saisie
   t.onpaste = e => {
     const l = [...(e.clipboardData?.files || [])]; if(l.length){ e.preventDefault(); ajouterPieces(l); return; }
@@ -1667,6 +2163,7 @@ function brancherSaisie(envoi){
   f.ondrop = e => { e.preventDefault(); f.classList.remove("depose"); ajouterPieces(e.dataTransfer.files); };
   majApercus();
   ajuster(); CK.socle();
+  if(DOUTE) majDoute();
 }
 function brancherTete(t, ajuster){
   // ‹ : revient à l'écran d'où on venait (liste, fiche d'un projet, Journée…) ; sinon à la liste des conversations
@@ -1720,11 +2217,11 @@ html.panneau.fenetre body:has(.cl[data-mode="conv"]) .wrap,html.panneau.fenetre 
 html.fenetre .cl-composer textarea{max-height:min(220px,32vh);overflow-y:auto}
 /* 29/11 (proposition « zone réduite » acceptée) : dans une fenêtre, la zone de texte tient sur une ligne tant qu'on n'écrit pas
    dedans ; ses boutons (pièce jointe, mode, modèle, compte, micro, envoyer) reviennent dès qu'on clique dedans ou pendant une dictée */
-html.fenetre .cl-composer[data-dictee="repos"]:not(:focus-within) .cl-barre>:not(.cl-envoyer):not(.cl-micro){display:none}
-/* 02/12 (demande : « un bouton Envoyer, même quand elle est en mode réduit », puis « le bouton micro aussi ») : micro et envoyer restent, à droite de la ligne */
+html.fenetre .cl-composer[data-dictee="repos"]:not(:focus-within) .cl-barre>:not(.cl-envoyer):not(.cl-micro):not(.cl-anneau):not(.cl-bulle-ctx){display:none}
+/* 02/12 : micro et envoyer restent, à droite de la ligne */
 html.fenetre .cl-composer[data-dictee="repos"]:not(:focus-within) .cl-barre{position:absolute;right:8px;top:50%;transform:translateY(-50%)}
 html.fenetre .cl-composer[data-dictee="repos"]:not(:focus-within) .cl-envoyer,html.fenetre .cl-composer[data-dictee="repos"]:not(:focus-within) .cl-micro{width:34px;min-width:34px;height:34px}
-html.fenetre .cl-composer[data-dictee="repos"]:not(:focus-within) textarea{padding-right:86px}
+html.fenetre .cl-composer[data-dictee="repos"]:not(:focus-within) textarea{padding-right:86px}html.fenetre .cl-composer[data-dictee="repos"]:not(:focus-within):has(.cl-anneau:not([hidden])) textarea{padding-right:128px}
 html.fenetre .cl-composer[data-dictee="repos"]:not(:focus-within){cursor:text}
 @media(min-width:900px){html.panneau body:has(.cl[data-mode="conv"]) .wrap{padding-bottom:0!important}}
 @media(max-width:419px){html.panneau .cl-puce .cl-effort:not(.cl-rot-mot){display:none}}  /* cadre étroit (360-390 px) : le nom du compte n'est plus mangé par le micro */  /* 07/11 : grand cadre (cadre étroit sur ordi) : la saisie (sticky) touche le bas */
@@ -1780,16 +2277,21 @@ html:has(.cl[data-mode="conv"]),html:has(.cl[data-mode="conv"]) body{overflow-x:
 .cl-indispo span{display:flex;flex-direction:column;gap:2px}.cl-indispo b{font-weight:500}.cl-indispo small{font-size:13px;color:var(--gris)}
 /* contexte (29/10) */
 .cl-sous-l{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-width:0}
-.cl-ctx{position:relative;flex:none;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--trait);background:var(--blanc);border-radius:999px;padding:1px 8px;font:inherit;font-size:11.5px;line-height:18px;color:var(--gris)}
-.cl-ctx::after{content:"";position:absolute;inset:-10px -4px}
-.cl-ctx i{position:relative;width:16px;height:4px;border-radius:2px;background:var(--trait);overflow:hidden}
-.cl-ctx i::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--p);background:currentColor;border-radius:2px}
-.cl-ctx.orange{color:var(--t-ambre);border-color:var(--bord-ambre)}.cl-ctx.rouge{color:var(--t-rouge);border-color:var(--bord-rouge)}
-.cl-ctx-barre{position:relative;height:12px;border-radius:7px;background:var(--blanc);border:1px solid var(--trait)}
-.cl-ctx-barre i{position:absolute;left:0;top:0;bottom:0;border-radius:7px;background:var(--encre)}
-.cl-ctx-barre.orange i{background:var(--t-ambre)}.cl-ctx-barre.rouge i{background:var(--t-rouge)}
-.cl-ctx-barre b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--t-rouge);border-radius:1px}
-html.sombre .cl-ctx-barre.gris i{background:var(--citron)}
+.cl-anneau{position:relative;flex:none;width:36px;height:36px;padding:0;border:0;background:none;display:grid;place-items:center;font:inherit;font-size:12px;font-weight:600;color:var(--encre);cursor:pointer}
+.cl-anneau[hidden],.cl-barre:not([data-dictee="repos"]) .cl-anneau{display:none!important}
+.cl-anneau::after{content:"";position:absolute;inset:-4px -3px}  /* zone de toucher de 42 x 44 px */
+.cl-anneau svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}.cl-anneau .f{stroke:var(--trait)}.cl-anneau .p{stroke:currentColor}
+.cl-anneau.orange{color:var(--t-ambre)}.cl-anneau.rouge{color:var(--t-rouge)}
+/* téléphone : l'anneau prend la place du niveau d'effort (toujours lisible en touchant le modèle), le nom du compte reste entier */
+@media(max-width:480px){.cl-barre:has(.cl-anneau:not([hidden])) .cl-effort{display:none}}
+@media(max-width:419px){.cl-barre:has(.cl-anneau:not([hidden])) .cl-ic-rot{display:none}.cl-barre:has(.cl-anneau:not([hidden])) .cl-puce:not(.cl-puce-mode){padding:0 7px!important}}
+@media(max-width:379px){.cl-barre:has(.cl-anneau:not([hidden])) .cl-puce:not(.cl-puce-mode){padding:0 5px!important}.cl-barre .cl-anneau{width:32px;height:32px}}
+.cl-barre{position:relative}
+.cl-bulle-ctx{position:absolute;bottom:calc(100% + 8px);z-index:8;display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:14px;background:var(--encre);color:var(--fond);white-space:nowrap;text-align:left}
+.cl-bulle-ctx::after{content:"";position:absolute;top:100%;right:calc(var(--pointe) - 6px);border:6px solid transparent;border-top-color:var(--encre);border-bottom:0}
+.cl-bulle-ctx b{font-size:14px;font-weight:600}.cl-bulle-ctx small{font-size:13px;opacity:.8}
+.cl-bulle-ctx button{margin:6px -6px -2px;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:color-mix(in srgb,var(--fond) 16%,transparent);color:inherit;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.cl-bulle-ctx button:disabled{font-weight:400;opacity:.75;cursor:default}
 .cl-anciens{align-self:center;display:inline-flex;align-items:center;gap:6px;min-height:40px;border:1px solid var(--trait);background:var(--blanc);color:var(--gris);border-radius:999px;padding:0 16px;font:inherit;font-size:13.5px}
 .cl-anciens svg{transform:rotate(180deg)}
 .cl-ligne{position:relative}.cl-ligne.cl-glisse{overflow:hidden;border-radius:12px}.cl-ligne.cl-glisse > :not(.cl-glisse-fond){transform:translateX(var(--dx,0))}
@@ -1813,7 +2315,7 @@ html.sombre .cl-ctx-barre.gris i{background:var(--citron)}
 .btn.plein.cl-rouge,html .btn.plein.cl-rouge{background:#C2410C!important;border-color:#C2410C!important;color:#fff!important;justify-content:center}
 .cl-conv{display:flex;align-items:center;gap:10px;text-align:left;border:0;background:none;border-radius:16px;padding:10px;font:inherit;color:inherit;width:100%}
 .cl-conv:hover{background:rgba(0,0,0,.04)}
-/* 02/11 (demande : « un truc en surbrillance pour qu'on sache dans quelle conv on est ») : fond teinté de l'accent + barre à gauche */
+/* 02/11 : fond teinté de l'accent + barre à gauche */
 .cl-conv.on{position:relative;background:color-mix(in srgb,var(--t-bleu) 16%,var(--blanc));box-shadow:inset 3px 0 0 var(--t-bleu),0 4px 14px rgba(0,0,0,.06)}
 .cl-conv.on b{font-weight:600}
 .cl-conv .pt{width:9px;height:9px;border-radius:50%;background:var(--neutre);flex:none}.cl-conv .pt.vert{background:#7FA61E}.cl-conv .pt.rouge{background:#C2410C}
@@ -1998,16 +2500,25 @@ html.ck-clavier .feuille .cl-nf .cl-composer textarea{min-height:84px;max-height
 .cl-composer.depose{outline:2px dashed var(--encre);outline-offset:3px}
 .cl-ims{align-self:flex-end;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:85%}
 .cl-ims img{display:block;max-width:220px;max-height:220px;border-radius:16px;border:1px solid var(--trait);object-fit:cover}
-.cl-dt-phrase{margin:0;font-size:17px;line-height:1.5;color:var(--encre)}
-.cl-dt-phrase mark{background:color-mix(in srgb,var(--citron) 20%,transparent);color:var(--encre);box-shadow:inset 0 -2px 0 var(--citron);border-radius:4px;padding:1px 3px;font-weight:600}
-.cl-dt-choix{display:flex;flex-wrap:wrap;gap:8px}
-.cl-dt-choix .btn{min-height:46px;font-size:16px;padding:0 18px;gap:8px;display:inline-flex;align-items:center}
-.cl-dt-choix kbd{font:inherit;font-size:12px;line-height:18px;min-width:18px;text-align:center;border:1px solid currentColor;border-radius:5px;opacity:.55;display:none}
-@media (pointer:fine){.cl-dt-choix kbd{display:inline}}
-.cl-dt-autre{display:flex;gap:8px}
-.cl-dt-autre input{flex:1;min-width:0;height:46px;border:1px solid var(--trait);border-radius:12px;background:var(--blanc);color:var(--encre);padding:0 12px;font:inherit;font-size:16px}
-.cl-dt-autre .btn{min-height:46px}
-.cl-dt-pied{margin:0}
+.cl-dt{margin:-6px -4px 0 -8px;border-bottom:1px solid var(--trait);padding-bottom:4px;color:var(--encre)}
+.cl-dt-l{display:flex;align-items:center}
+.cl-dt button{font:inherit;font-size:16px;color:inherit;background:none;border:0;min-height:40px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cl-dt-c{flex:1 1 0;min-width:0;padding:0 8px;position:relative;border-radius:10px}
+.cl-dt-c span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl-dt-c.ok{font-weight:600}
+.cl-dt-c+.cl-dt-c::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:1px;background:var(--trait)}
+.cl-dt-ic{width:40px;flex:none;display:grid;place-items:center;padding:0;border-radius:10px;color:var(--gris)!important}
+.cl-dt button:active{background:color-mix(in srgb,var(--citron) 18%,transparent)}
+@media (hover:hover){.cl-dt button:hover{background:color-mix(in srgb,var(--encre) 6%,transparent)}}
+.cl-dt-note{display:block;padding:2px 8px;font-size:13px;color:var(--gris)}
+.cl-dt-mot{flex:1;min-width:0;height:40px;border:0;background:none;color:var(--encre);padding:0 8px;font:inherit;font-size:16px;outline:none}
+.cl-dt-ok{font-weight:600!important;padding:0 12px;border-radius:10px}
+.cl-dt-vol{position:fixed;z-index:400;margin:0;padding:4px;background:var(--blanc);border:1px solid var(--trait);border-radius:16px;box-shadow:0 8px 24px rgba(20,20,15,.18)}
+.cl-composer.cl-doute textarea{-webkit-text-fill-color:transparent;caret-color:var(--encre)}
+.cl-dt-miroir{position:absolute;box-sizing:border-box;pointer-events:none;overflow:hidden;color:var(--encre);white-space:pre-wrap;overflow-wrap:break-word}
+.cl-dt-miroir mark{background:color-mix(in srgb,var(--citron) 22%,transparent);color:inherit;box-shadow:inset 0 -2px 0 var(--citron);border-radius:4px}
+.cl-composer[data-dictee="ecoute"] .cl-dt,.cl-composer[data-dictee="transcrit"] .cl-dt,.cl-composer[data-dictee="ecoute"] .cl-dt-miroir,.cl-composer[data-dictee="transcrit"] .cl-dt-miroir{display:none}
+html.fenetre .cl-composer.cl-doute[data-dictee="repos"]:not(:focus-within) .cl-barre{top:auto;bottom:10px;transform:none}
 .cl-micro{flex:none;min-width:40px;height:40px;border-radius:999px;border:1px solid var(--trait);background:var(--blanc);color:var(--gris);display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0;cursor:pointer;font:inherit}
 .cl-micro:hover{background:var(--blanc2);color:var(--encre)}
 .cl-micro.ecoute{border-color:var(--bord-rouge);background:var(--rouge-pale);color:var(--t-rouge)}
@@ -2023,17 +2534,25 @@ html.ck-clavier .feuille .cl-nf .cl-composer textarea{min-height:84px;max-height
 .cl-composer[data-dictee="ecoute"] textarea,.cl-composer[data-dictee="transcrit"] textarea,
 .cl-composer[data-dictee="ecoute"] .cl-pieces,.cl-composer[data-dictee="transcrit"] .cl-pieces,
 .cl-composer[data-dictee="ecoute"] .cl-partages,.cl-composer[data-dictee="transcrit"] .cl-partages{display:none}
+.cl-composer[data-dictee="ecoute"],.cl-composer[data-dictee="transcrit"]{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--citron) 70%,transparent),0 0 22px 2px color-mix(in srgb,var(--citron) 30%,transparent);animation:cl-lueur 2.4s ease-in-out infinite}
+@keyframes cl-lueur{50%{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--citron) 45%,transparent),0 0 32px 6px color-mix(in srgb,var(--citron) 18%,transparent)}}
+.cl-direct{display:none;flex-direction:column;justify-content:flex-end;max-height:7.4em;overflow:hidden;padding:12px 14px 2px;font-size:17px;line-height:1.45;color:var(--encre);overflow-wrap:anywhere}
+.cl-composer[data-dictee="ecoute"] .cl-direct:not([hidden]),.cl-composer[data-dictee="transcrit"] .cl-direct:not([hidden]){display:flex}
+.cl-direct .p{color:var(--t-bleu);transition:color .5s ease}.cl-direct-vide{color:var(--gris)}
+.cl-composer[data-dictee="transcrit"] .cl-direct>div{background:linear-gradient(90deg,var(--encre) 0 40%,color-mix(in srgb,var(--encre) 35%,transparent) 50%,var(--encre) 60% 100%) 0 0/250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:cl-reflet 1.3s linear infinite}
+@keyframes cl-reflet{to{background-position:-150% 0}}
+.cl-composer.cl-ouvre{animation:none;box-shadow:none}
+.cl-composer.cl-ouvre .cl-modul{color:var(--gris);opacity:.45}
+.cl-composer.cl-ouvre .cl-onde-t{color:var(--gris);font-weight:500}
+.cl-composer.cl-verif{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--citron) 55%,transparent),0 0 18px 2px color-mix(in srgb,var(--citron) 22%,transparent);animation:cl-lueur 1.2s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.cl-composer[data-dictee]{animation:none}.cl-composer[data-dictee="transcrit"] .cl-direct>div{animation:none;color:var(--gris);background:none}}
 .cl-oubliee .ic{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:var(--blanc);color:var(--encre)}
 .cl-oubliee small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:400px){.cl-partage .ims>*:nth-child(3){display:none}.cl-oubliee .ic{display:none}.cl-oubliee .cl-partage-oui{padding:0 14px}}
 .cl-onde{flex:1;min-width:0;height:64px;display:flex;align-items:center;justify-content:center;gap:12px}
-.cl-bille-b{--lueur:4px;flex:none;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--citron) 35%,var(--blanc)) 0,var(--citron) 58%);
-  box-shadow:0 0 0 var(--lueur) color-mix(in srgb,var(--citron) 22%,transparent);transition:transform .05s linear,box-shadow .05s linear}
-html.sombre .cl-bille-b{background:radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--citron) 45%,var(--encre)) 0,var(--citron) 58%)}
+.cl-modul{flex:1;min-width:0;width:0;max-width:320px;height:44px;color:var(--citron);transition:opacity .25s ease}
 .cl-onde-t{flex:none;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;min-width:38px;color:var(--encre)}
-.cl-onde.auto .cl-bille-b,.cl-barre[data-dictee="transcrit"] .cl-bille-b{animation:cl-bille-respire 1.4s ease-in-out infinite}
 .cl-barre[data-dictee="transcrit"] .cl-onde-t{color:var(--gris);font-weight:500}
-@keyframes cl-bille-respire{50%{transform:scale(1.18);box-shadow:0 0 0 10px color-mix(in srgb,var(--citron) 18%,transparent)}}
 .cl-barre[data-dictee="ecoute"] .cl-micro.ecoute{background:var(--blanc);border-color:var(--trait);color:var(--encre)}
 .cl-barre[data-dictee="ecoute"] .cl-micro.ecoute svg{animation:none}
 .cl-envoyer{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:var(--citron);color:var(--sur-citron);display:grid;place-items:center}

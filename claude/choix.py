@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Réponses rapides de secours : des boutons adaptés à la question, jamais génériques.
-python3 choix.py <conv> : lancé par lancer.py quand la dernière réponse attend une réponse sans bloc ```choix. Sonnet lit cette
-réponse et propose 2 à 4 réponses courtes, rangées dans meta.choix = {"t": heure de la réponse, "liste": [...]} ; claude.js en
+python3 choix.py <conv> : lancé par lancer.py quand la dernière réponse attend une réponse sans bloc ```choix. Sonnet (Haiku avec
+un petit abonnement, kitconf.ECONOME) lit cette réponse et propose 2 à 4 réponses courtes, rangées dans meta.choix = {"t": heure de la réponse, "liste": [...]} ; claude.js en
 fait les boutons (seulement pour cette réponse-là)."""
 import fcntl, json, os, re, subprocess, sys
 
@@ -48,8 +48,11 @@ def proposer(texte):
                 "aucune mise en garde : tu proposes seulement ce que la personne répondrait. Jamais « Go », « Ok » ou « Continue » seuls. "
                 "Une réponse par ligne, rien d'autre.\n\n" + texte[-1500:])
     env = dict(os.environ, HOME="/root", PATH=kitconf.PATH_ROBOTS)
-    r = subprocess.run([CLAUDE, "-p", "--model", "sonnet", "--strict-mcp-config", "--tools", ""], input=consigne,
+    r = subprocess.run([CLAUDE, "-p", "--model", "haiku" if kitconf.ECONOME else "sonnet", "--strict-mcp-config", "--tools", ""], input=consigne,
                        capture_output=True, text=True, timeout=120, cwd="/tmp", env=env)
+    if r.returncode != 0 or re.search(r"authenticat|api error|rate limit|usage limit|hit your .{0,20}limit", r.stdout or "", re.I):
+        print(f"IA en panne (code {r.returncode}) : pas de boutons", file=sys.stderr)
+        return []
     l = []
     for x in (r.stdout or "").splitlines():
         x = re.sub(r"^\s*(?:[-•*]|\d+[.)])\s*", "", x).strip().strip("«»\"“”").strip().rstrip(".")

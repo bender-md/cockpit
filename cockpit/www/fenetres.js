@@ -11,14 +11,14 @@
    l'écran est fait par CSS (order), les cadres ne bougent pas dans la page. Disposition gardée sur l'appareil (ck-fenetres). */
 (() => {
   if(window.top !== window || document.documentElement.classList.contains("panneau")) return;  // jamais dans une fenêtre elle-même
-  // 29/11 au soir (demande : « je veux que ce soit juste pour Claude ») : seulement des conversations Claude (et leur liste) ; les fenêtres
+  // 29/11 au soir : seulement des conversations Claude (et leur liste) ; les fenêtres
   // sont l'écran Claude : ailleurs dans le Cockpit (menu de gauche), elles se cachent sans se fermer et reviennent sur Claude
   const ECRANS = {claude: {nom: "Conversations Claude", h: "claude", liste: true}};
   const DEFAUT = ["e:claude"];
   // dispositions toutes faites selon le nombre de fenêtres (tmux : even-horizontal, main-vertical, tiled…)
   const DISPOS = {2: [["cote", "Côte à côte"], ["pile", "L'une sur l'autre"], ["principale", "1 grande + 1"]], 3: [["colonnes", "3 colonnes"], ["principale", "1 grande + 2"]],
     4: [["grille", "Grille"], ["principale", "1 grande + 3"], ["colonnes", "4 colonnes"]]};
-  // 30/11 (demande : « avec les 4 affichées verticalement, il y a la place pour en mettre 8, 4 en haut, 4 en bas ») : jusqu'à 8 fenêtres,
+  // 30/11 : jusqu'à 8 fenêtres,
   // en 2 rangées (colonnes = la moitié, arrondie au-dessus) ou 1 grande + les autres en 2 colonnes à droite
   const MAX = 8;
   for(let n = 5; n <= MAX; n++) DISPOS[n] = [["rangees", `2 rangées : ${Math.ceil(n / 2)} en haut, ${Math.floor(n / 2)} en bas`], ["principale", `1 grande + ${n - 1}`]];
@@ -35,7 +35,7 @@
   const ICONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M12 4.5v15M3.5 12h8.5"/></svg>';
   const CHEVRON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   const AGRANDIR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>';
-  // 29/11 (demande : « un bouton pour mettre la fenêtre en grand par rapport aux autres ») : disposition « 1 grande + les autres à côté »
+  // 29/11 : disposition « 1 grande + les autres à côté »
   const EN_GRAND = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15M14.5 9.5h6M14.5 14.5h6"/></svg>';
   const REDUIRE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg>';
 
@@ -58,7 +58,7 @@
   const SVG_VAGUE = h => `<div class="fen-vague" aria-hidden="true"><svg viewBox="0 0 800 ${h}" preserveAspectRatio="none"><path fill="currentColor" opacity=".24" d="M0 ${h*.3} Q50 ${h*.08} 100 ${h*.3} T200 ${h*.3} T300 ${h*.3} T400 ${h*.3} T500 ${h*.3} T600 ${h*.3} T700 ${h*.3} T800 ${h*.3} V${h} H0Z"/></svg><svg viewBox="0 0 800 ${h}" preserveAspectRatio="none"><path fill="currentColor" opacity=".15" d="M0 ${h*.22} Q50 ${h*.46} 100 ${h*.22} T200 ${h*.22} T300 ${h*.22} T400 ${h*.22} T500 ${h*.22} T600 ${h*.22} T700 ${h*.22} T800 ${h*.22} V${h} H0Z"/></svg></div>`;
   const adresse = k => {
     if(k.startsWith("c:")) return `./?panneau=1&fenetre=1#claude:${encodeURIComponent(k.slice(2))}`;
-    if(k.startsWith("n:")) return "./?panneau=1&fenetre=liste#claude";
+    if(k.startsWith("n:")) return "./?panneau=1&fenetre=nouvelle#claude";  // 20/12 : directement vide (claude.js, NOUV_FEN)
     const e = ECRANS[k.slice(2)] || ECRANS.claude;
     return e.url || `./?panneau=1&fenetre=${e.liste ? "liste" : "1"}#${e.h}`;
   };
@@ -106,7 +106,7 @@
   .fen-no{flex:none;width:22px;text-align:center;font-size:12px;color:var(--gris);font-variant-numeric:tabular-nums}
   .fen-choix{display:flex;align-items:center;gap:9px;min-width:0;flex:0 1 auto;min-width:0;height:38px;padding:0 12px 0 10px;border:1px solid var(--trait);border-radius:10px;background:var(--blanc2);color:var(--encre);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
   .fen-choix:hover{border-color:var(--gris2,var(--gris))}
-  .fen-choix span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
+  .fen-choix span.n{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
   .fen-noms{display:flex;flex-direction:column;align-items:flex-start;min-width:0;text-align:left}
   .fen-lien{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:400;line-height:1.2;color:var(--gris)}
   .fen-choix svg{flex:none;color:var(--gris)}
@@ -124,11 +124,13 @@
   .fen-fantome{position:fixed;z-index:95;pointer-events:none;padding:8px 14px;border-radius:10px;background:var(--encre);color:var(--fond);font-size:13.5px;font-weight:500;box-shadow:0 10px 30px color-mix(in srgb,var(--encre) 30%,transparent);white-space:nowrap}
   .fen-menu{position:fixed;z-index:90;width:330px;max-height:min(70vh,580px);display:flex;flex-direction:column;background:var(--blanc);border:1px solid var(--trait);border-radius:12px;padding:6px 6px 4px;box-shadow:0 18px 50px color-mix(in srgb,var(--encre) 25%,transparent)}
   .fen-menu .t{font-size:12px;color:var(--gris);padding:6px 10px 4px}
+  .fen-menu .t em{font-style:normal;margin-left:2px}
   .fen-cherche{flex:none;height:38px;margin:0 0 6px;padding:0 12px;border:1px solid var(--trait);border-radius:9px;background:var(--blanc2);color:var(--encre);font:inherit;font-size:14px;outline:none}
   .fen-cherche:focus{border-color:var(--gris2,var(--gris))}
   .fen-liste{overflow:auto;min-height:0}
   .fen-menu button{display:flex;align-items:center;gap:9px;width:100%;min-height:40px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--encre);font:inherit;font-size:14px;cursor:pointer;text-align:left}
   .fen-menu button:hover,.fen-menu button.on{background:var(--blanc2)}
+  
   .fen-menu button.nouvelle{font-weight:500}
   .fen-menu button.nouvelle i{width:8px;text-align:center;font-style:normal;color:var(--gris)}
   .fen-menu button span.n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -148,16 +150,13 @@
   .fen-tete{position:relative;overflow:hidden;isolation:isolate}
   .fen-tete>*:not(.fen-vague){position:relative;z-index:1}
   .fen-vague{position:absolute;left:0;right:0;bottom:0;height:var(--niv,0%);z-index:0;pointer-events:none;color:var(--fv);opacity:0;transition:opacity .6s,color .9s,height 1s cubic-bezier(.3,1.2,.5,1)}
-  .fen-vague svg{position:absolute;left:0;bottom:0;width:200%;height:100%;animation:fen-vague 3s linear infinite;animation-play-state:paused;will-change:transform}
-  /* vague animée seulement quand elle se voit (04/12 : 45 animations tournaient, Mac qui chauffe) */
-  .fen-f.travaille .fen-vague svg,.fen-f.attend .fen-vague svg,.fen-puce.travaille .fen-vague svg{animation-play-state:running}
-  .fen-vague svg+svg{animation-duration:5s}
-  @keyframes fen-vague{to{transform:translateX(-50%)}}
+  .fen-vague svg{position:absolute;left:0;bottom:0;width:200%;height:100%;}
+  /* vague fixe, qui monte avec les étapes ; animée, elle occupait un cœur entier du Mac */
   .fen-f.travaille .fen-vague,.fen-f.attend .fen-vague{opacity:1}
-  .fen-f.attend .fen-vague{color:var(--fo)}.fen-f.attend .fen-vague svg{animation-duration:7s}
+  .fen-f.attend .fen-vague{color:var(--fo)}
   .fen-f.attend{border-color:color-mix(in srgb,var(--fo) 55%,var(--trait));box-shadow:0 12px 34px -12px color-mix(in srgb,var(--fo) 60%,transparent)}
   .fen-pt{position:relative}
-  .fen-pt.orange::before,.fen-pt.orange::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--t-orange,#e8890c);animation:fen-onde 2s ease-out infinite;pointer-events:none}
+  .fen-pt.orange::before,.fen-pt.orange::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--t-orange,#e8890c);animation:fen-onde 2s ease-out 3 both;pointer-events:none}
   .fen-pt.orange::after{animation-delay:1s}
   @keyframes fen-onde{to{transform:scale(6);opacity:0}}
   .fen-puce .fen-pt.orange::before,.fen-puce .fen-pt.orange::after{animation-name:fen-onde-p}
@@ -184,7 +183,7 @@
   .fen-puce.neuf{transform:scale(1.1)}
   .fen-f.appel{animation:fen-appel .9s ease-out}
   @keyframes fen-appel{30%{box-shadow:0 0 0 4px color-mix(in srgb,var(--encre) 30%,transparent)}100%{box-shadow:0 0 0 12px transparent}}
-  @media (prefers-reduced-motion: reduce){.fen-vague svg,.fen-pt.orange::before,.fen-pt.orange::after,.fen-f.appel{animation:none}}`;
+  @media (prefers-reduced-motion: reduce){.fen-pt.orange::before,.fen-pt.orange::after,.fen-f.appel{animation:none}}`;
   document.head.appendChild(st);
 
   const racine = document.createElement("div"); racine.id = "fen"; racine.setAttribute("aria-label", "Plusieurs fenêtres");
@@ -201,7 +200,7 @@
   const cadres = {};  // un cadre par fenêtre ouverte, gardé tant qu'elle affiche la même chose (rien ne se recharge pour rien)
   const section = k => [...zone.children].find(s => s.dataset.k === k);
 
-  // la taille du texte des fenêtres (demande : « j'utilise à 75 % »), réglable en haut (A− / A+)
+  // la taille du texte des fenêtres, réglable en haut (A− / A+)
   const zoom = () => ETAT.zoom || 0.75;
   function appliquerZoom(f){ try{ const d = f.contentDocument; if(d && d.documentElement) d.documentElement.style.zoom = zoom(); }catch(e){} }
   function changerZoom(pas){ ETAT.zoom = Math.round(Math.min(1, Math.max(0.6, zoom() + pas)) * 100) / 100; garder(); Object.values(cadres).forEach(appliquerZoom); majBarre(); }
@@ -213,11 +212,11 @@
       appliquerZoom(f);
       try{
         const w = f.contentWindow;
-        // 04/12 (demande : « si je clique ailleurs, il ne se ferme pas ») : un clic dans une fenêtre ne remonte pas au Cockpit, il ferme la liste ⌄ ici
+        // 04/12 : un clic dans une fenêtre ne remonte pas au Cockpit, il ferme la liste ⌄ ici
         w.addEventListener("pointerdown", () => { if(document.querySelector(".fen-menu,.fen-aide")){ fermerMenu(); MENU_DE = null; ANCRE = null; } }, true);
-        // une nouvelle conversation : on ouvre son écran « Nouvelle conversation » dans la fenêtre
-        if(k.startsWith("n:") && cadres[k] === f){ const go = () => { const b = w.document.querySelector("[data-cl-nouvelle]"); if(b){ b.click(); setTimeout(() => w.document.getElementById("cl-texte")?.focus(), 200); } else setTimeout(go, 300); }; go(); }
-        // 02/12 (demande : « peu importe ce que j'ouvre dans la fenêtre, que ça l'ouvre en grand ») : un volet ouvert dans une fenêtre
+        // une nouvelle conversation : elle s'ouvre déjà vide (?fenetre=nouvelle) ; le curseur va dans sa saisie
+        if(k.startsWith("n:") && cadres[k] === f){ let n = 0; const go = () => { const t = w.document.getElementById("cl-texte"); if(t) t.focus(); else if(++n < 20) setTimeout(go, 150); }; go(); }
+        // 02/12 : un volet ouvert dans une fenêtre
         // (options, contexte, choix du modèle…) l'agrandit le temps qu'il reste ouvert ; elle reprend sa place à sa fermeture.
         // Les liens, images et sites, eux, s'ouvrent par-dessus tout le Cockpit (liens.js)
         const voile = w.document.getElementById("voile");
@@ -225,7 +224,7 @@
           if(!voile.hidden && ETAT.W.length > 1 && !AGRANDIE){ AGRANDIE = cle; TEMPORAIRE = cle; placer(); }
           else if(voile.hidden && TEMPORAIRE === cle){ TEMPORAIRE = null; if(AGRANDIE === cle){ AGRANDIE = null; placer(); } } }).observe(voile, {attributes: true, attributeFilter: ["hidden"]});
         // la conversation créée (ou ouverte depuis la liste d'une nouvelle) donne son nom à la fenêtre
-        // 04/12 (demande : fenêtre restée « Nouvelle conversation », sans vague verte ni orange) : claude.js change l'adresse par
+        // 04/12 : claude.js change l'adresse par
         // pushState/replaceState à l'envoi du 1er message, sans hashchange ; on écoute aussi ces deux-là (et suivre() toutes les 10 s)
         const suit = () => setTimeout(() => suivre(f), 0);
         w.addEventListener("hashchange", suit); w.addEventListener("popstate", suit);
@@ -243,8 +242,8 @@
     const s = section(ancien); if(s){ s.dataset.k = neuf; titre(s); }
     lireConvs();
   }
-  function titre(s){ const k = s.dataset.k, d = detail(k); s.querySelector(".fen-choix .n").textContent = nom(k);
-    const sl = s.querySelector(".fen-lien"), tl = lien(k); sl.textContent = tl; sl.hidden = !tl; s.querySelector(".fen-choix .fen-pt").className = "fen-pt " + d.e;
+  function titre(s){ const k = s.dataset.k, d = detail(k); { const n = s.querySelector(".fen-choix .n"); n.textContent = n.title = nom(k); }
+    const sl = s.querySelector(".fen-lien"), tl = lien(k); sl.textContent = tl; sl.title = tl; sl.hidden = !tl; s.querySelector(".fen-choix .fen-pt").className = "fen-pt " + d.e;
     s.classList.toggle("travaille", d.e === "vert"); s.classList.toggle("attend", d.e === "orange"); if(d.niv != null) s.style.setProperty("--niv", d.niv + "%");
     s.querySelector(".fen-etape").textContent = d.e === "vert" ? (d.etape ? "étape " + d.etape : d.min != null ? d.min + " min" : "") : d.e === "orange" ? "t'attend" : "";
     majResume(); }
@@ -268,7 +267,7 @@
     const s = document.createElement("section"); s.className = "fen-f"; s.dataset.k = k;
     s.innerHTML = `<div class="fen-tete" title="Glisse le titre sur une autre fenêtre pour les échanger">${SVG_VAGUE(46)}<span class="fen-no"></span><button class="fen-choix" type="button" title="Choisir ce qu'affiche cette fenêtre"><span class="fen-pt ${etat(k)}"></span><span class="fen-noms"><span class="n">${esc(nom(k))}</span><small class="fen-lien">${esc(lien(k))}</small></span>${CHEVRON}</button><span class="fen-etape"></span><span class="fen-bt"><button type="button" data-grande title="Mettre en grand, les autres en petit à côté" aria-label="Mettre en grand, les autres en petit à côté">${EN_GRAND}</button><button type="button" data-agrandir title="Agrandir (double-clic sur le titre)" aria-label="Agrandir">${AGRANDIR}</button><button type="button" data-fermer title="Fermer cette fenêtre" aria-label="Fermer cette fenêtre">×</button></span></div><div class="fen-corps"></div>`;
     s.querySelector(".fen-corps").appendChild(cadre(k));
-    // 02/12 (demande : « que je puisse fermer la liste quand je reclique dessus ») : un 2e clic sur le titre ferme la liste
+    // 02/12 : un 2e clic sur le titre ferme la liste
     s.querySelector(".fen-choix").onclick = e => { e.stopPropagation(); if(MENU_DE === e.currentTarget){ MENU_DE = null; return; } menu(e.currentTarget, s.dataset.k); };
     s.querySelector("[data-agrandir]").onclick = () => agrandir(s.dataset.k);
     s.querySelector("[data-grande]").onclick = () => enGrand(s.dataset.k);
@@ -283,7 +282,7 @@
     const n = ETAT.W.length; zone.dataset.n = n;
     const choix = DISPOS[n]; const d = n === 1 ? "un" : (choix.find(x => x[0] === ETAT.dispo[n]) || choix[0])[0];
     if(zone.dataset.d !== d){ ["--c1", "--c2", "--c3"].forEach(v => zone.style.removeProperty(v)); zone.dataset.d = d; }
-    // 02/12 (demande : « si j'en ouvre 5, il ne faut pas qu'il y ait un trou ») : en 2 rangées, chaque rangée prend toute la largeur
+    // 02/12 : en 2 rangées, chaque rangée prend toute la largeur
     // (5 = 3 en haut + 2 plus larges en bas, sur une grille de 6 colonnes) ; en « 1 grande + les autres », si les autres sont en
     // nombre impair, la dernière prend les 2 colonnes
     const haut = Math.ceil(n / 2), bas = Math.floor(n / 2), L = haut === bas ? haut : haut * bas;
@@ -310,8 +309,7 @@
     majActives();
     const a = racine.querySelector("[data-fen-ajout]"); a.disabled = n >= MAX; a.title = n >= MAX ? MAX + " fenêtres au plus" : "Ajouter une fenêtre";
   }
-  // 08/12 (demande : « quand je passe au multi-fenêtre, affiche-moi toutes les fenêtres qui réfléchissent ou attendent une réponse
-  // de ma part ; ensuite je fermerai ce qui doit l'être. Sinon un bouton ») : à l'ouverture et au bouton « Actives »,
+  // 08/12 : à l'ouverture et au bouton « Actives »,
   // chaque conversation verte ou orange qui n'est pas déjà ouverte arrive dans une fenêtre (celles qui t'attendent d'abord) ;
   // au-delà de 8, elles prennent la place de la liste puis des fenêtres calmes (jamais d'une nouvelle conversation pas lancée)
   const actives = () => CONVS.map(c => "c:" + c.id).filter(k => etat(k)).sort((a, b) => (etat(b) === "orange") - (etat(a) === "orange"));
@@ -382,6 +380,18 @@
 
   // le menu ⌄ d'une fenêtre : nouvelle conversation, recherche, écrans, conversations
   const sansAccent = t => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  // toutes les conversations, rangées comme la liste de l'écran Claude (claude.js, resultats) ; « lue » d'après ck-claude-vus, relu à chaque ouverture
+  const lues = () => { try{ return JSON.parse(localStorage.getItem("ck-claude-vus") || "{}"); }catch(e){ return {}; } };
+  function groupes(){
+    const VUS = lues(), deja = new Set(), prendre = f => CONVS.filter(c => !deja.has(c.id) && f(c)).map(c => (deja.add(c.id), c));
+    const st = c => c.statut === "en_cours" || c.statut === "attente_place" ? "cours"
+      : (c.refus || []).length || (c.statut === "erreur" && c.fin !== "arrêté" && c.fin !== "interrompu") || (c.question && c.statut === "pret") ? "attend"
+      : !c.sans_interet && c.maj_le && VUS[c.id] !== undefined && (c.texte_le || c.maj_le) > VUS[c.id] + 2 ? "nouveau" : "";
+    const parDate = l => l.sort((a, b) => (b.maj_le || 0) - (a.maj_le || 0));
+    return [["Épinglées", prendre(c => c.epingle).sort((a, b) => b.epingle - a.epingle)], ["Attend ta réponse", parDate(prendre(c => st(c) === "attend"))],
+      ["En cours", parDate(prendre(c => st(c) === "cours"))], ["Nouvelles réponses", parDate(prendre(c => st(c) === "nouveau"))],
+      ["Les autres", parDate(prendre(() => true))]].filter(([, l]) => l.length);
+  }
   function menu(ancre, k0){
     fermerMenu();
     const r = ancre.getBoundingClientRect(), m = document.createElement("div"); m.className = "fen-menu"; ANCRE = ancre; MENU_DE = null;
@@ -397,17 +407,17 @@
     const dessiner = () => {
       const q = sansAccent(champ.value.trim()), v = champ.value.trim();
       const ecrans = Object.keys(ECRANS).map(e => "e:" + e).filter(k => !q || sansAccent(nom(k)).includes(q));
-      // 02/12 (demande : « que ça recherche comme dans la partie Claude du Cockpit, même les mots-clés, pas juste les titres ») :
+      // 02/12 :
       // le titre de la conversation (tous les mots tapés), puis le texte des messages (GET claude/chercher, comme
       // l'écran Claude) avec l'extrait où le mot apparaît
       const mots = q.split(/\s+/).filter(Boolean), va = c => mots.every(w => sansAccent(c.titre || "").includes(w));
-      const convs = q ? CONVS.filter(va).sort((a, b) => (b.maj_le || 0) - (a.maj_le || 0)).slice(0, 30)
-        : CONVS.slice().sort((a, b) => (b.epingle ? 1 : 0) - (a.epingle ? 1 : 0) || (b.maj_le || 0) - (a.maj_le || 0)).slice(0, 10);
+      const convs = q ? CONVS.filter(va).sort((a, b) => (b.maj_le || 0) - (a.maj_le || 0)).slice(0, 30) : [];
       const parTitre = new Set(convs.map(c => c.id)), txt = q && TXT.q === v ? TXT.res.filter(r => !parTitre.has(r.id)).slice(0, 30) : [];
       const cours = q && v.length >= 2 && TXT.q !== v;
       liste.innerHTML = (!q ? `<button type="button" class="nouvelle" data-nouvelle><i>+</i><span class="n">Nouvelle conversation Claude</span></button><hr>` : "")
         + (ecrans.length ? `<div class="t">${q ? "Écrans" : "Afficher dans cette fenêtre"}</div>${ecrans.map(ligne).join("")}` : "")
-        + (convs.length ? `${ecrans.length ? "<hr>" : ""}<div class="t">${q ? "Conversations Claude" : "Conversations récentes"}</div>${convs.map(c => ligne("c:" + c.id)).join("")}` : "")
+        + (!q ? groupes().map(([t, l]) => `<hr><div class="t">${t} <em>${l.length}</em></div>${l.map(c => ligne("c:" + c.id)).join("")}`).join("") : "")
+        + (convs.length ? `${ecrans.length ? "<hr>" : ""}<div class="t">Conversations Claude</div>${convs.map(c => ligne("c:" + c.id)).join("")}` : "")
         + (txt.length ? `${ecrans.length || convs.length ? "<hr>" : ""}<div class="t">Dans les messages</div>${txt.map(r => ligneTxt(r)).join("")}` : "")
         + (cours ? `<div class="t">Je cherche aussi dans le texte des conversations…</div>` : "")
         + (!ecrans.length && !convs.length && !txt.length && !cours ? `<div class="t">Aucune conversation ne contient « ${esc(champ.value.trim())} », ni dans son titre ni dans ses messages</div>` : "");
@@ -483,7 +493,7 @@
   racine.querySelector("[data-fen-actives]").onclick = () => rassembler(true);
   racine.querySelector("[data-fen-aide]").onclick = e => { e.stopPropagation(); aide(e.currentTarget); };
   racine.querySelector("[data-fen-ajout]").onclick = () => {
-    // 06/12 (demande : « je n'ai pas envie que le drop-down se lance directement ») : une nouvelle conversation vide, sans ouvrir la liste ⌄
+    // 06/12 : une nouvelle conversation vide, sans ouvrir la liste ⌄
     ajouter("n:" + Date.now());
   };
   addEventListener("keydown", e => {

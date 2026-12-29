@@ -7,29 +7,64 @@ Données : `$COCKPIT_DATA/dictee/` → `journal.jsonl` (chaque dictée), `appels
 `audios/` (original de chaque dictée, effacé après 30 jours), `dictionnaire.json` (part VIDE, apprend des corrections),
 `contexte/` (les mots de l'utilisateur, voir plus bas).
 
-## Moteurs (dans l'ordre)
-1. **Groq Whisper large-v3** (`GROQ_API_KEY`, gratuit, console.groq.com) : audio compacté (blancs > 1 s ramenés à 0,6 s), coupé
-   aux silences en morceaux de ≈ 45 s envoyés en parallèle ; 2e oreille Whisper turbo ; puis **nettoyage Claude Haiku**
-   par `$CLAUDE_BIN -p --model haiku` (abonnement, sans outils ni MCP) qui fusionne les deux versions. Secours du nettoyage :
-   gpt-oss-120b chez Groq. Si tout nettoyage échoue : le texte de Whisper tel quel (vrai texte entendu).
-2. **Gemini Flash** (`GOOGLE_API_KEY`) : seulement si la clé est posée (sinon sauté sans erreur). Sert de relais et de 2e avis.
-   Google refuse certaines adresses de serveur (400 « User location is not supported ») : visible dans `appels.jsonl`.
-3. **Whisper small local** : seulement si installé (`installer.sh --whisper-local`, faster-whisper dans `/opt/cockpit/.venv`, ≈ 1 Go).
-Aucun moteur ne répond → erreur claire (502 + message en français), jamais de texte inventé. Audio silencieux → aucun moteur appelé.
-Filtres gardés : génériques inventés par Whisper (« Sous-titres… », « Merci d'avoir regardé… »), phrases d'assistant
-(« Bien sûr, voici… »), réponse en boucle, correction qui perd plus de 20 % des mots refusée, marques DOUTE `{{a|b}}`.
+## Moteurs (rien de payant)
+**Écoute**
+1. **Parakeet v3 int8 sur ce serveur** (`local/moteur.py`, service `dictee-local`, `127.0.0.1:$PORT_DICTEE_LOCAL`, 9152 par défaut) :
+   sans clé, sans limite, rien ne sort du serveur. Gardé chaud en mémoire (plafond du service : 2,5 Go). Il faut 6 Go de mémoire au
+   moins, Python 3.12 et 2 Go de disque libre ; sinon `installer.sh` le dit et continue. Versions pip figées (`local/exigences.txt`).
+2. **Whisper chez Groq** si `GROQ_API_KEY` est posée (gratuit, ≈ 100 envois par jour et par modèle) : il écoute d'abord, UN envoi par
+   dictée (un par morceau de 45 s au-delà d'une minute, un de plus si un passage paraît sauté), Parakeet sert de 2e oreille. Réserve
+   vide, ou dictée courte quand elle baisse : Parakeet seul.
+3. **Gemini Flash** si `GOOGLE_API_KEY` est posée : dernier relais. Google refuse certaines adresses de serveur (voir `appels.jsonl`).
+
+**Correction** (`corriger()`, selon `COCKPIT_FORFAIT`)
+- « pro » (économe) : dictée de moins de 8 s ou de 12 mots au plus, sans mot douteux → nettoyage simple sans IA (« euh », petits mots
+  répétés, corrections apprises, majuscule et point). Sinon gpt-oss-120b chez Groq si la clé existe, puis Claude Haiku. Jamais Sonnet.
+  Mot douteux : les deux écoutes diffèrent, ou un mot ressemble à un mot de la liste sans l'être, ou a déjà été corrigé selon la phrase.
+- « max » : Claude Haiku, Sonnet s'il est en panne, puis gpt-oss-120b.
+- Tout échoue : nettoyage simple (vrai texte entendu). Changer de forfait : redémarrer le service `dictee`.
+
+Aucun moteur ne répond → erreur claire (502 + message en français, enregistrement gardé), jamais de texte inventé. Audio silencieux →
+aucun moteur appelé. Garde-fous : blancs de plus d'1 s ramenés à 0,6 s, génériques inventés (« Sous-titres… », « Merci d'avoir
+regardé… »), phrases d'assistant (« Bien sûr, voici… »), réponse en boucle, correction refusée si elle perd plus de 20 % des mots ou si elle
+répond à la personne au lieu de corriger, marques DOUTE `{{a|b}}`.
+
+**Modèle** (`local/modele.py`) : `huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx`, révision et empreintes sha256 figées, reprise si
+coupé, fichier différent jamais gardé ; dans `$COCKPIT_DATA/dictee/parakeet` (660 Mo). Modèle d'origine : NVIDIA
+`parakeet-tdt-0.6b-v3`, licence CC-BY-4.0.
+**Amorce française** (`local/amorce.sh`, `parakeet/amorce.wav`) : ≈ 4 s de voix de synthèse espeak-ng, entendues avant chaque morceau puis
+retirées grâce au minutage. Parakeet devine la langue seul : sans elle, il fait plus de fautes et peut basculer en anglais. Ne pas retirer.
+Parfois, derrière l'amorce, le moteur saute une phrase : si le texte a moins d'un mot par seconde, il réécoute sans elle.
+**Mesures** (128 vraies dictées, 3 500 mots, écart avec le texte validé) : sans amorce 14,6 %, amorce espeak 13,8 %, amorce espeak + réécoute
+13,3 %, soit autant qu'avec une vraie voix (13,3 %) ; aucune phrase passée en anglais dans les quatre cas.
+Sur 2 processeurs, sans clé : 10 s de parole → 2,4 s d'écoute (4,7 s avec Haiku) ; 40 s → 8,3 s (11 s avec Haiku), ou 4,5 s si le son est
+arrivé pendant la parole. Mémoire : 1,6 Go au repos, 2,0 Go au plus fort.
+
+## Écrire pendant qu'on parle, liaison coupée
+- Le Cockpit envoie le son par paquets (`POST /avance?ref=X&de=<octets déjà reçus>`) ; chaque passage fini (7 s au moins, coupé à un silence)
+  est écrit tout de suite par Parakeet. À l'arrêt, `/transcrire?ref=X` (son complet) n'a plus que la fin à écrire. Paquet perdu, son
+  différent ou trop peu de mots : tout est refait normalement.
+- `GET /resultat?ref=X` : la liaison a cassé pendant l'attente, le Cockpit redemande le texte. Le même `ref` n'est jamais transcrit deux fois.
+- `journal.jsonl` : `avance` (secondes prêtes à l'arrêt), `avance_ratee`, `ms_ecoute` (le reste de `ms` = correction), `correcteur`
+  (simple, gpt-oss, haiku, sonnet), `refus` (dernière correction refusée ou en panne).
+
+## Ce que la dictée retient
+Réponse à « Tu voulais dire… ? » ou retouche avant l'envoi : un mot jamais employé (« Upspot ») devient une règle (`corrections`) ; un mot qui
+existe est retenu avec sa phrase (`choix`), l'IA s'en sert seulement si le sujet est le même. Même réponse dans 2 dictées = plus demandé.
+Tout se fait au moment de la réponse, aucune tâche de nuit.
 
 ## Adresses
 | Adresse | Pour quoi |
 |---|---|
-| `POST /dictee/transcrire?source=cockpit[&test=1]` | audio brut → `{id, texte, ms, moteur, doutes}` |
+| `POST /dictee/transcrire?source=cockpit[&ref=X][&test=1]` | audio brut → `{id, texte, ms, moteur, doutes}` |
+| `POST /dictee/avance?ref=X&de=N`, `GET /dictee/resultat?ref=X` | écrire pendant qu'on parle ; retrouver une dictée après une coupure |
 | `POST /dictee/correction {id, final}` | le dictionnaire apprend des mots corrigés |
 | `POST /dictee/doute {id, choisi, autres}` | réponse à « Tu voulais dire… ? » |
-| `POST /dictee/prechauffer` | le micro est touché : un Haiku démarre pendant qu'on parle (≈ 1 s gagnée) |
-| `GET /dictee/stats` | carte « Dictée » du Token Tracker (même format que l'original + `moteurs` et `actif` par quota) |
+| `POST /dictee/prechauffer` | le micro est touché : Haiku démarre pendant qu'on parle (en « pro » : seulement quand la dictée s'allonge, et sans clé Groq) |
+| `GET /dictee/stats` | carte « Dictée » du Token Tracker (`quotas` : groq, groq_turbo, parakeet, haiku, sonnet, gpt_oss, local, gemini3, gemini_avis) |
 | `GET /dictee/oubliees`, `POST /dictee/vue` | dictées écrites mais jamais arrivées à l'écran (bandeau « Remettre » du Cockpit) |
 | `GET /dictee/raccourci` | raccourci « Envoyer au Cockpit » signé (`/raccourci/envoyer` : même fichier) |
-| `GET /dictee/sante` | `{"ok": true, "moteurs": […]}` |
+| `GET /dictee/sante` | `{"ok", "moteurs": […], "parakeet": pret/charge/eteint/absent, "econome"}` |
 
 ## Raccourci Apple (dossier ../raccourcis)
 - `envoyer.cherri` (« Envoyer au Cockpit », l'AirDrop maison) : dans Partager (images, fichiers, PDF, vidéos, texte, liens) et en
@@ -54,22 +89,22 @@ Filtres gardés : génériques inventés par Whisper (« Sous-titres… », « M
 
 ## Contexte perso (dossier `contexte/`, facultatif)
 Les mots de l'utilisateur (noms de gens, clients, marques, jargon), validés par lui, dans `$COCKPIT_DATA/dictee/contexte/mots.json`.
-Le serveur les relit à chaque changement (sans redémarrer) : indice Whisper (≈ 450 caractères, mots des corrections d'abord),
-consigne de Haiku (300 mots au plus, avec description), doutes. Sources, chacune facultative : dictées corrigées (automatique),
+Le serveur les relit à chaque changement (sans redémarrer) : indice Whisper (Groq, ≈ 450 caractères, mots des corrections d'abord),
+consigne de la correction (300 mots au plus, avec description), doutes. Sources, chacune facultative : dictées corrigées (automatique),
 conversations Claude Code (Haiku par lots, 2 en parallèle, `--strict-mcp-config`, déjà lu = jamais relu), Granola (API publique
 avec `GRANOLA_API_KEY`, ou MCP officiel lu par son Claude, ou exports .md/.txt), `mes-mots.md` à la main, et
 `PROMPT-MES-MOTS.md` à coller dans son Claude.ai/ChatGPT. `construire.py --sources claude,granola,fichier --proposer` écrit
 `mots-proposes.md` (à montrer), `--valider` fait entrer les lignes `[x]`. Notice pour son Claude : `contexte/LISEZ-MOI.md`.
 
 ## Retiré par rapport à l'original
-WARP/proxy pour Gemini, boucle d'apprentissage du matin et banc d'essai, dépôt de gros fichiers (`PUT /depot`) et son alerte,
+Boucle d'apprentissage du matin et banc d'essai, dépôt de gros fichiers (`PUT /depot`) et son alerte,
 outils de comparaison des moteurs, export Wispr, dictionnaire et consignes personnelles (la consigne prend `COCKPIT_PRENOM`),
-réglage « Gemini d'abord » (ici Groq + Haiku d'abord : gratuit et quota large ; Gemini en relais s'il a une clé),
+Whisper small local (remplacé par Parakeet),
 adresses pour l'appli Mac OpenWhispr (`/v1/audio/transcriptions`, `/v1/models`) et raccourci iPhone « Dictée »
 (`dictee.cherri`, envoi en base64, réponse `format=texte`) : la dictée se fait dans l'écran Claude du Cockpit.
 
 ## Installer / vérifier
-`installer.sh [--whisper-local]` : ffmpeg, copie dans `/opt/cockpit/{dictee,raccourcis}`, dictionnaire vide si absent, service,
+`installer.sh` : ffmpeg, Parakeet (bibliothèques, modèle, amorce, service `dictee-local`), copie dans `/opt/cockpit/{dictee,raccourcis}`, dictionnaire vide si absent, service,
 contexte perso (code + `mes-mots.md` modèle), puis `fabriquer.sh $COCKPIT_URL`. `verifier.sh` : service, `/sante`, `/stats`,
-`/oubliees`, raccourci « Envoyer au Cockpit » signé et servi, contexte perso lisible, et si
-`GROQ_API_KEY` est posée un vrai essai (voix espeak-ng si présente, sinon un bip) en mode test (ne compte pas dans les chiffres).
+`/oubliees`, raccourci « Envoyer au Cockpit » signé et servi, contexte perso lisible, et dès
+qu'un moteur est en marche un vrai essai (voix espeak-ng si présente, sinon un bip) en mode test (ne compte pas dans les chiffres).

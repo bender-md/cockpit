@@ -1,5 +1,5 @@
 [Unit]
-Description=Dictée maison du Cockpit (transcription Groq + Claude Haiku)
+Description=Dictée du Cockpit (écoute puis correction du texte)
 After=network-online.target
 Wants=network-online.target
 

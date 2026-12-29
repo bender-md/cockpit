@@ -2,6 +2,8 @@
    Une seule règle pour tous les liens vers une adresse web (http, https), où qu'ils soient (accueil, fiches, conversations…) :
    - un fichier à télécharger : sur téléphone, il s'ouvre à part (aperçu, Partager pour l'enregistrer) ; sur ordinateur, il se
      télécharge comme d'habitude ;
+   - un PDF (lien direct) : affiché, jamais téléchargé : sur ordinateur dans la fenêtre du Cockpit, sur téléphone à part ;
+   - un aperçu du serveur (/fichiers/voir : PDF, texte, image) : sur ordinateur, dans la fenêtre du Cockpit ; sur téléphone, à part ;
    - un site : dans une fenêtre au milieu du Cockpit (CK.ouvrirFeuille, avec ×, ↻ et « Ouvrir à part »), s'il accepte d'y être
      affiché ; sinon dans une page à part (window.open), par-dessus le Cockpit, jamais à sa place. La réponse du site (accepte ou
      non) vient du serveur (/lien/cadre, serveur.py) et est gardée ici par site (localStorage ck-cadre:<origine>).
@@ -22,7 +24,9 @@ const IMAGE = /\.(png|jpe?g|webp|gif)$|\/claude\/(image|partage)$/i;  // une ima
 const TEL = () => matchMedia("(pointer: coarse)").matches;
 const FICHIER = /\.(pdf|zip|csv|tsv|xlsx?|docx?|pptx?|odt|ods|png|jpe?g|gif|webp|heic|svg|mp4|mov|webm|mp3|m4a|wav|json|txt|md|tar|gz|tgz|7z|apk|ics|vcf)$/i;
 const estFichier = (a, u) => a.hasAttribute("download") || FICHIER.test(u.pathname)
-  || (u.origin === location.origin && /\/(telecharger|claude\/fichier|claude\/image|fichiers\/voir)\b/.test(u.pathname));
+  || (u.origin === location.origin && /\/(telecharger|claude\/fichier|claude\/image)\b/.test(u.pathname));
+const estApercu = (a, u) => !a.hasAttribute("download") && u.origin === location.origin && /\/fichiers\/voir$/.test(u.pathname);
+const estPdf = (a, u) => !a.hasAttribute("download") && /\.pdf$/i.test(u.pathname);
 // sites connus pour refuser d'être affichés dans une autre page : page à part tout de suite
 const REFUSENT = /(^|\.)(google\.[a-z.]+|youtube\.com|youtu\.be|x\.com|twitter\.com|instagram\.com|facebook\.com|tiktok\.com|linkedin\.com|github\.com|whatsapp\.com|apple\.com|amazon\.[a-z.]+|claude\.ai|anthropic\.com|notion\.so|reddit\.com|paypal\.com|stripe\.com)$/i;
 const verdict = u => u.origin === location.origin || u.hostname === location.hostname ? "oui"
@@ -106,14 +110,19 @@ async function essayer(u, titre){
   F.querySelector("[data-web-go]").onclick = () => { aPart(u.href); CK.fermerFeuille(); };
 }
 
-// 02/12 (demande : « en multi-fenêtres, quand j'ouvre un lien, une image ou peu importe, que ça s'ouvre sur toute l'interface du
-// Cockpit ») : dans une des « Plusieurs fenêtres » (?fenetre, fenetres.js), c'est le Cockpit autour qui l'ouvre, par-dessus tout
+// 02/12 : dans une des « Plusieurs fenêtres » (?fenetre, fenetres.js), c'est le Cockpit autour qui l'ouvre, par-dessus tout
 const COCKPIT_AUTOUR = () => { try{ return document.documentElement.classList.contains("fenetre") && window.parent !== window && window.parent.CK && window.parent.CK.ouvrirLien ? window.parent.CK : null; }catch(e){ return null; } };
 function ouvrir(a, u){
   const autour = COCKPIT_AUTOUR();
   if(autour){ const t = a.getAttribute("title"); return autour.ouvrirLien(u.href, (t && t !== "Ouvrir en grand" ? t : a.textContent || "").trim().slice(0, 80)); }
   // une image du Cockpit (capture montrée par Claude) : en grand dans la fenêtre, pas un téléchargement (30/10)
   if(u.origin === location.origin && !a.hasAttribute("download") && IMAGE.test(u.pathname)) return fenetre(u, (a.getAttribute("title") === "Ouvrir en grand" ? "" : a.textContent || "").trim().slice(0, 80) || (/\/claude\/image$/.test(u.pathname) ? "Image jointe" : "Capture"));
+  // « voir » un fichier du serveur ne le télécharge jamais.
+  // Téléphone : page à part, car un iPhone ne montre que la 1re page d'un PDF placé dans une fenêtre
+  if(estApercu(a, u)) return TEL() ? aPart(u.href, true) : fenetre(u, (u.searchParams.get("chemin") || "").split("/").pop() || "Aperçu");
+  // un lien direct vers un PDF s'affiche toujours, il ne se télécharge
+  // que si le lien le demande (attribut download). PDF d'un autre site : page à part
+  if(estPdf(a, u)) return TEL() || u.hostname !== location.hostname ? aPart(u.href, true) : fenetre(u, (a.getAttribute("title") || a.textContent || "").trim().slice(0, 80) || "PDF");
   if(estFichier(a, u)) return telecharger(a, u);
   const v = verdict(u), titre = (a.getAttribute("title") || a.textContent || "").trim().slice(0, 80);
   if(v === "non") return aPart(u.href);

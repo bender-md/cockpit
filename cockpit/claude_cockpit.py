@@ -5,9 +5,10 @@ GET  /claude/conversations          les conversations, la plus récente d'abord 
 GET  /claude/etat                   les comptes de la rotation (disponible, session %, semaine %) et le prochain choisi ;
 GET  /claude/conversation?id=&depuis=n  sa fiche (meta) et ses événements à partir du n-ième ;
 GET  /claude/image?id=&f=           une image jointe à la conversation ;
-POST /claude/message   {id?, texte, images?: [{type, data base64}], fichiers?: [{nom, data base64}], autoriser?: [outils], mode?,
-                       modele?, effort?, compte?} → lance un tour (nouvelle conversation sans id). mode : auto | manuel | modifs |
-                       plan | ignorer ; modele : opus | sonnet | haiku | fable (vide : celui par défaut) ; compte : un nom de
+POST /claude/message   {id?, texte, images?: [{type, data base64}], fichiers?: [{nom, data base64} ou {nom, partage}], autoriser?:
+                       [outils], mode?, modele?, effort?, compte?, ref?} (partage : nom d'un fichier déjà reçu par /claude/partage ;
+                       ref : numéro d'un vocal, renvoyé deux fois = un seul message) → lance un tour (nouvelle conversation sans id). mode : auto | manuel | modifs |
+                       plan | ignorer ; modele : opus | sonnet | haiku | fable (vide : selon l'abonnement, voir MODELE_DEFAUT) ; compte : un nom de
                        comptes.json pour forcer, vide pour la rotation ; si Claude travaille déjà, le message rejoint la file
                        d'attente (réponse : en_file = sa place) ;
 POST /claude/arreter   {id} → arrête le tour en cours.
@@ -19,7 +20,8 @@ POST /claude/renommer  {id, titre} → change le titre affiché ;
 POST /claude/epingler  {id, oui} → épingle la conversation en haut de la liste (ou la retire des épinglées).
 POST /claude/vu        {vus: {id: heure}} → « lue jusqu'à telle heure », gardé sur le serveur (vus.json) : l'ordinateur et le
                        téléphone voient les mêmes « Nouvelle réponse » ; GET /claude/conversations les renvoie dans « vus ».
-POST /claude/partage   « AirDrop maison » : un fichier brut dans le corps (50 Mo au plus), nom facultatif (?nom= ou X-Nom) ;
+POST /claude/partage   « AirDrop maison » : un fichier brut dans le corps, sans limite de taille (place libre du disque),
+                       nom facultatif (?nom= ou X-Nom) ; ?pris=1 : envoyé par le trombone, pas proposé dans « Joindre » ;
 GET  /claude/partages  ce qui attend d'être joint ; GET /claude/partage?f= le fichier ; POST /claude/partages/pris {noms}.
 Chaque tour tourne dans sa propre unité systemd (<COCKPIT_UNITE>-<id>-<n>) : $COCKPIT_HOME/claude/lancer.py.
 Rien n'est jamais effacé ici : une conversation supprimée reste dans la corbeille.
@@ -27,13 +29,17 @@ Rien n'est jamais effacé ici : une conversation supprimée reste dans la corbei
 import base64
 import contextlib
 import fcntl
+import glob
+import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
 import unicodedata
+import urllib.parse
 
 import kitconf
 
@@ -50,10 +56,12 @@ MODELES = ("", "opus", "sonnet", "haiku", "fable",  # « Plus de modèles » (27
            "claude-opus-5", "claude-sonnet-5", "claude-fable-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6",
            "claude-sonnet-4-6", "claude-haiku-4-5")
 EFFORTS = ("", "low", "medium", "high", "xhigh", "max")  # Faible, Moyen, Élevé, Extra, Max (--effort de la CLI)
+# message sans modèle ni effort choisis : petit abonnement (kitconf.ECONOME) = Sonnet, sinon Opus ; effort moyen dans les deux cas
+MODELE_DEFAUT, EFFORT_DEFAUT = ("sonnet" if kitconf.ECONOME else "opus"), "medium"
 COMPTES = kitconf.COMPTES
 IMAGES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
 IMAGE_MAXI, IMAGES_MAXI = 5 * 1024 * 1024, 50  # limite de Claude par image ; le Cockpit réduit les photos avant l'envoi
-FICHIER_MAXI, FICHIERS_MAXI = 50 * 1024 * 1024, 50  # fichiers joints (pas des images) : Claude les lit sur le serveur
+FICHIER_MAXI, FICHIERS_MAXI = 50 * 1024 * 1024, 50  # fichiers joints dans le message (pas des images) ; les plus gros passent par /claude/partage?pris=1
 NOM_FICHIER_OK = re.compile(r"[0-9]+-[0-9]+-[A-Za-z0-9._-]{1,100}")
 NOM_IMAGE_OK = re.compile(r"[0-9]+-[0-9]+\.(jpg|png|webp|gif)")
 ETAT_COMPTES = os.path.join(ICI, "comptes", "etat.json")
@@ -113,7 +121,7 @@ def etat():
             prochain = c["nom"]
         comptes.append({"nom": c["nom"], "statut": st, "session": pct("session"), "semaine": pct("weekly"),
                         "panne_jusqua": e.get("panne_jusqua") if st == "en_panne" else None})
-    return {"comptes": comptes, "prochain": prochain or (etat_c.get("_actif") or {}).get("nom")}
+    return {"comptes": comptes, "prochain": prochain or (etat_c.get("_actif") or {}).get("nom"), "forfait": kitconf.FORFAIT}
 
 
 def image(conv, nom):
@@ -387,14 +395,22 @@ def lire_demande(req):
     for i, fi in enumerate(req.get("fichiers") or []):
         if i >= FICHIERS_MAXI:
             return None, (400, {"ok": False, "erreur": f"{FICHIERS_MAXI} fichiers au plus par message"})
+        fi = fi if isinstance(fi, dict) else {}
+        if fi.get("partage"):  # déjà sur le serveur (« Envoyer au Cockpit » ou gros fichier du trombone) : rien ne repasse par le téléphone
+            chemin = partage_chemin(fi["partage"])
+            if not chemin:
+                return None, (400, {"ok": False, "erreur": f"{fi.get('nom') or 'fichier'} : introuvable sur le serveur, renvoie-le"})
+            nom = nom_propre(fi.get("nom") or str(fi["partage"]).split("--", 1)[-1]) or "fichier"
+            fichiers.append((nom, None, chemin))
+            continue
         try:
-            octets = base64.b64decode((fi or {}).get("data") or "", validate=True)
+            octets = base64.b64decode(fi.get("data") or "", validate=True)
         except Exception:
             return None, (400, {"ok": False, "erreur": "fichier illisible"})
         if not octets or len(octets) > FICHIER_MAXI:
-            return None, (400, {"ok": False, "erreur": "fichier trop lourd (50 Mo au plus)"})
+            return None, (400, {"ok": False, "erreur": "fichier trop lourd pour ce message : recharge le Cockpit et joins-le à nouveau"})
         nom = re.sub(r"[^A-Za-z0-9._-]+", "-", str(fi.get("nom") or "fichier")).strip("-.")[:100] or "fichier"
-        fichiers.append((nom, octets))
+        fichiers.append((nom, octets, None))
     if not texte and fichiers and not images:
         texte = "Regarde le fichier joint." if len(fichiers) == 1 else "Regarde les fichiers joints."
     if not texte and images:
@@ -404,12 +420,14 @@ def lire_demande(req):
     if len(texte) > 20000:
         return None, (400, {"ok": False, "erreur": "message trop long (20 000 caractères au plus)"})
     noms = [c["nom"] for c in (lire(COMPTES, None) or {}).get("comptes", [])]
-    return {"texte": texte, "images": images, "fichiers": fichiers,
+    d = {"texte": texte, "images": images, "fichiers": fichiers,
             "autoriser": [o for o in (req.get("autoriser") or []) if isinstance(o, str) and OUTIL_OK.fullmatch(o)][:20],
             "mode": req.get("mode") if req.get("mode") in MODES else "ignorer",  # mode de base
-            "modele": req.get("modele") if req.get("modele") in MODELES or re.fullmatch(r"claude-(opus|fable|sonnet|haiku)-[0-9]+(-[0-9]+)*", str(req.get("modele") or "")) else "",  # 10/11 : un modèle sorti après coup (modeles.py) est accepté
+            "modele": req.get("modele") if req.get("modele") in MODELES or re.fullmatch(r"claude-(opus|fable|sonnet|haiku)-[0-9]+(-[0-9]+)*", str(req.get("modele") or "")) else "",  # un modèle sorti après coup (modeles.py) est accepté
             "effort": req.get("effort") if req.get("effort") in EFFORTS else "",
-            "compte": req.get("compte") if req.get("compte") in noms else ""}, None
+            "compte": req.get("compte") if req.get("compte") in noms else ""}
+    d["modele"], d["effort"] = d["modele"] or MODELE_DEFAUT, d["effort"] or EFFORT_DEFAUT
+    return d, None
 
 
 def ranger_fichiers(conv, prefixe, fichiers):
@@ -417,23 +435,23 @@ def ranger_fichiers(conv, prefixe, fichiers):
     joints = []
     if fichiers:
         os.makedirs(os.path.join(CONVS, conv, "fichiers"), exist_ok=True)
-        for i, (nom, octets) in enumerate(fichiers, 1):
+        for i, (nom, octets, source) in enumerate(fichiers, 1):
             n = f"{prefixe}-{i}-{nom}"
-            with open(os.path.join(CONVS, conv, "fichiers", n), "wb") as f:
-                f.write(octets)
+            if source:  # fichier déjà sur le serveur (partage) : déplacé, pas recopié
+                shutil.move(source, os.path.join(CONVS, conv, "fichiers", n))
+            else:
+                with open(os.path.join(CONVS, conv, "fichiers", n), "wb") as f:
+                    f.write(octets)
             joints.append({"nom": n, "chemin": os.path.join(CONVS, conv, "fichiers", n)})
     return joints
 
 
 def fichier(conv, nom):
-    """Un fichier joint, à télécharger : (code, octets, nom)."""
+    """Le chemin d'un fichier joint, à télécharger, ou None (serveur.py l'envoie par morceaux : il peut être très gros)."""
     if not ID_OK.fullmatch(conv or "") or not NOM_FICHIER_OK.fullmatch(nom or ""):
-        return 404, b"", ""
-    try:
-        with open(os.path.join(CONVS, conv, "fichiers", nom), "rb") as f:
-            return 200, f.read(), nom
-    except OSError:
-        return 404, b"", ""
+        return None
+    c = os.path.join(CONVS, conv, "fichiers", nom)
+    return c if os.path.isfile(c) else None
 
 
 def ranger_images(conv, prefixe, images):
@@ -470,24 +488,35 @@ def file_attente(conv):
 # Pas de nombre fixe. La place dépend de ce que le serveur encaisse en direct : 7 ou 8 petites demandes peuvent
 # tourner ensemble, mais 2 gros travaux (navigateurs, tests) suffisent à remplir la machine et les suivants attendent.
 TOUJOURS = 2            # en dessous, on démarre toujours (sauf mémoire au bord de la panne)
-MAX_ABSOLU = 8          # garde-fou : jamais plus, même si tout est calme
+MAX_ABSOLU = max(3, min(8, 2 * (os.cpu_count() or 2)))  # garde-fou : jamais plus, même si tout est calme (4 sur 2 cœurs)
 MEMOIRE_MIN_MO = 1500   # un Claude ≈ 300 Mo, un navigateur de test ≈ 1 Go de plus
 MEMOIRE_CRITIQUE_MO = 600
+SWAP_MIN_MO = 1000      # en dessous (ou sans swap du tout), rien n'amortit un débordement de mémoire…
+MEMOIRE_SANS_SWAP_MO = 2500  # … donc un Claude de plus doit tenir en entier dans la mémoire libre (son plafond : MemoryMax=2500M)
 PRESSION_CPU_MAX = 40   # % du temps où des programmes attendent le processeur (10 dernières s) : au-delà, la machine sature
 PRESSION_MEM_MAX = 5    # % du temps bloqué faute de mémoire
+POIDS_FOND = 40         # priorité processeur en dessous de laquelle un service est un calcul de fond (un Claude = 40, un service normal = 100)
 ECART_DEPARTS = 20      # s entre deux départs à partir du 3e : le temps que le dernier lancé pèse dans la mesure
 DERNIER_DEPART = os.path.join(ICI, "dernier-depart")
 
 
-def memoire_dispo_mo():
+def meminfo_mo(champ):
     try:
         with open("/proc/meminfo") as f:
             for l in f:
-                if l.startswith("MemAvailable:"):
+                if l.startswith(champ + ":"):
                     return int(l.split()[1]) // 1024
     except OSError:
         pass
     return 99999
+
+
+def memoire_dispo_mo():
+    return meminfo_mo("MemAvailable")
+
+
+def swap_libre_mo():
+    return meminfo_mo("SwapFree")
 
 
 def claude_en_cours():
@@ -505,6 +534,27 @@ def pression(nom):
         return 0.0
 
 
+def pression_cpu_utile():
+    """La pression processeur sans les calculs de fond (priorité basse) : ils cèdent leur place, donc ils ne doivent pas bloquer les
+    conversations. On prend la 2e plus forte pression parmi les services de priorité normale : un seul gros travail se freine lui-même
+    sans gêner les autres, deux remplissent la machine. Serveur calme ou mesures absentes : pression générale."""
+    generale = pression("cpu")
+    if generale <= PRESSION_CPU_MAX:
+        return generale
+    mesures = []
+    base = "/sys/fs/cgroup/"
+    for d in glob.glob(base + "system.slice/*.service") + glob.glob(base + "system.slice/*.scope") + [base + "user.slice"]:
+        try:
+            with open(d + "/cpu.weight") as f:
+                if int(f.read()) < POIDS_FOND:
+                    continue
+            with open(d + "/cpu.pressure") as f:
+                mesures.append(float(f.readline().split("avg10=")[1].split()[0]))
+        except (OSError, IndexError, ValueError):  # service arrêté entre-temps
+            continue
+    return sorted(mesures)[-2] if len(mesures) > 1 else generale
+
+
 def raison_attente():
     """Pourquoi un nouveau Claude doit attendre, ou "" s'il peut démarrer maintenant."""
     n, mem = claude_en_cours(), memoire_dispo_mo()
@@ -516,9 +566,11 @@ def raison_attente():
         return f"{n} Claude travaillent déjà"
     if mem < MEMOIRE_MIN_MO:
         return "mémoire du serveur chargée"
+    if mem < MEMOIRE_SANS_SWAP_MO and swap_libre_mo() < SWAP_MIN_MO:
+        return "mémoire du serveur chargée"
     if pression("memory") > PRESSION_MEM_MAX:
         return "mémoire du serveur chargée"
-    if pression("cpu") > PRESSION_CPU_MAX:
+    if pression_cpu_utile() > PRESSION_CPU_MAX:
         return "processeur du serveur chargé"
     try:
         if time.time() - os.path.getmtime(DERNIER_DEPART) < ECART_DEPARTS:
@@ -613,7 +665,28 @@ def lancer_tour(conv, m, d):
     return 200, {"ok": True, "id": conv}
 
 
+REFS_VOCAUX, VERROU_REFS = {}, threading.Lock()  # numéro du vocal → réponse déjà donnée
+
+
 def message(req):
+    """Un vocal repris après une coupure peut être renvoyé (le Cockpit n'a pas su s'il était parti) : même numéro (ref) = même
+    réponse, jamais deux messages."""
+    ref = req.get("ref")
+    if not ref:
+        return message_recu(req)
+    ref = str(ref)[:200]
+    with VERROU_REFS:
+        if ref in REFS_VOCAUX:
+            return REFS_VOCAUX[ref]
+        r = message_recu(req)
+        if r[1].get("ok"):
+            REFS_VOCAUX[ref] = r
+            while len(REFS_VOCAUX) > 300:
+                del REFS_VOCAUX[next(iter(REFS_VOCAUX))]
+        return r
+
+
+def message_recu(req):
     d, err = lire_demande(req)
     if err:
         return err
@@ -630,6 +703,8 @@ def message(req):
         file = file_attente(conv)
         # bouton d'un message glissé (« Arrêter et envoyer ») → on arrête le tour en
         # cours et ce message part tout de suite, comme « Envoyer maintenant » de la file
+        if req.get("interrompre") and assistant_au_travail(m):  # un assistant travaille : on ne le tue pas, Claude lira le message
+            return 200, {"ok": True, "id": conv, "assistant": True}
         if req.get("interrompre") and m.get("statut") == "en_cours":
             subprocess.run(["systemctl", "stop", m.get("unite_systemd", "")], capture_output=True)
             with open(os.path.join(CONVS, conv, "evenements.jsonl"), "a", encoding="utf-8") as f:
@@ -666,6 +741,17 @@ def message(req):
         return demarrer(conv, m, d)
 
 
+def assistant_au_travail(m):
+    """Un assistant (outil Agent) du tour n'a pas fini (lancer.py tient la liste dans meta.plan.agents) : un message ne l'interrompt pas."""
+    return m.get("statut") == "en_cours" and any(not a.get("fini") for a in (m.get("plan") or {}).get("agents") or [])
+
+
+def glisser_sans_arreter(conv, d):
+    """Le message part dans l'entrée de Claude (lu à sa prochaine étape) au lieu d'arrêter le tour."""
+    with open(os.path.join(CONVS, conv, "glisser.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(dict(d, le=time.time()), ensure_ascii=False) + "\n")
+
+
 def suivant(conv):
     """Fin d'un tour réussi (appelé par lancer.py) : lance le premier message de la file, s'il y en a un."""
     if not ID_OK.fullmatch(conv or "") or not os.path.isdir(os.path.join(CONVS, conv)):
@@ -680,7 +766,8 @@ def suivant(conv):
 
 
 def file_action(req):
-    """POST /claude/file {id, fid, action} : « maintenant » interrompt le tour en cours et envoie ce message tout de suite ;
+    """POST /claude/file {id, fid, action} : « maintenant » interrompt le tour en cours et envoie ce message tout de suite
+    (si un assistant travaille : glissé à Claude, ou gardé en tête de file, sans rien couper) ;
     « retirer » le sort de la file (son texte revient dans la zone de saisie du Cockpit)."""
     conv, fid, action = str(req.get("id") or ""), str(req.get("fid") or ""), req.get("action")
     if not ID_OK.fullmatch(conv) or not os.path.isdir(os.path.join(CONVS, conv)):
@@ -695,6 +782,13 @@ def file_action(req):
         if action == "retirer":
             return 200, {"ok": True, "texte": d["texte"]}
         m = meta(conv)
+        if assistant_au_travail(m):
+            if m.get("glisser_ouvert"):
+                glisser_sans_arreter(conv, d)
+                return 200, {"ok": True, "glisse": True, "assistant": True}
+            file.insert(0, d)
+            ecrire(os.path.join(CONVS, conv, "file.json"), file)
+            return 200, {"ok": True, "garde": True, "assistant": True}
         if m.get("statut") == "en_cours":
             subprocess.run(["systemctl", "stop", m.get("unite_systemd", "")], capture_output=True)
             with open(os.path.join(CONVS, conv, "evenements.jsonl"), "a", encoding="utf-8") as f:
@@ -792,12 +886,13 @@ def epingler(req):
 
 # ---- « AirDrop maison » : le raccourci « Envoyer au Cockpit » (menu Partager de l'iPhone ou du Mac) envoie le fichier tel quel
 # à POST /claude/partage ; il attend dans partages/ et le Cockpit propose de le joindre à la conversation ouverte.
-# Tout type de fichier (image, PDF, vidéo courte, texte…), 50 Mo au plus. Nom : <ms>--<nom de fichier nettoyé>.
+# Tout type de fichier (image, PDF, vidéo, texte…), sans limite de taille (place libre du disque). Nom : <ms>--<nom de fichier nettoyé>.
 PARTAGES = os.path.join(ICI, "partages")
-PARTAGE_MAXI = 50 * 1024 * 1024
+PARTAGE_RESERVE = 3 * 1024 ** 3  # pas de taille maximale : seulement 3 Go de disque gardés pour le serveur
 NOM_PARTAGE_OK = re.compile(r"\d{10,16}--[A-Za-z0-9._-]{1,120}")
 SIGNATURES = ((b"\xff\xd8\xff", "jpg", "image/jpeg"), (b"\x89PNG", "png", "image/png"), (b"GIF8", "gif", "image/gif"),
-              (b"%PDF", "pdf", "application/pdf"), (b"PK\x03\x04", "zip", "application/zip"))
+              (b"%PDF", "pdf", "application/pdf"), (b"PK\x03\x04", "zip", "application/zip"),
+              (b"AEA1", "shortcut", "application/octet-stream"))  # un raccourci Apple signé
 TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp",
          "heic": "image/heic", "pdf": "application/pdf", "mp4": "video/mp4", "mov": "video/quicktime", "m4v": "video/mp4",
          "webm": "video/webm", "mp3": "audio/mpeg", "m4a": "audio/mp4", "wav": "audio/wav", "txt": "text/plain",
@@ -834,33 +929,168 @@ def type_de(nom, octets=b""):
     return TYPES.get(ext) or type_image(octets[:16])[1] or "application/octet-stream"
 
 
-def partage_recevoir(octets, nom="", type_annonce=""):
-    if not octets:
+def _empreinte(chemin):
+    h = hashlib.sha256()
+    with open(chemin, "rb") as f:
+        for bloc in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloc)
+    return h.hexdigest()
+
+
+def partage_recevoir(flux, taille, nom="", type_annonce="", pris=False):
+    """Le fichier s'écrit sur le disque au fil de l'envoi (jamais tout en mémoire) ; seule limite : la place libre (PARTAGE_RESERVE).
+    pris=True : envoyé par le trombone de l'écran Claude, rangé directement dans pris/ (pas de bandeau « Joindre »)."""
+    if taille <= 0:
         return 400, {"ok": False, "erreur": "fichier vide"}
-    if len(octets) > PARTAGE_MAXI:
-        return 413, {"ok": False, "erreur": "fichier trop lourd (50 Mo au plus)"}
-    ext_vue, type_vu = type_image(octets[:16])
+    os.makedirs(os.path.join(PARTAGES, "pris"), exist_ok=True)
+    libre = shutil.disk_usage(PARTAGES).free - PARTAGE_RESERVE
+    if taille > libre:
+        return 507, {"ok": False, "erreur": f"plus assez de place sur le serveur ({max(0, libre) // 1_000_000} Mo libres)"}
+    tmp = os.path.join(PARTAGES, f".recu-{time.time_ns()}")
+    h, debut, reste = hashlib.sha256(), b"", taille
+    try:
+        with open(tmp, "wb") as f:
+            while reste > 0:
+                bloc = flux.read(min(1 << 20, reste))
+                if not bloc:
+                    raise OSError("envoi coupé avant la fin")
+                if len(debut) < 4096:
+                    debut += bloc[:4096 - len(debut)]
+                h.update(bloc)
+                f.write(bloc)
+                reste -= len(bloc)
+    except OSError as e:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+        return 400, {"ok": False, "erreur": f"fichier pas reçu en entier ({e})"}
+    empreinte = h.hexdigest()
+    ext_vue, type_vu = type_image(debut[:16])
     nom = nom_propre(nom)
+    sans_nom = nom.rsplit(".", 1)[0].lower() in NOMS_VIDES
     type_annonce = (type_annonce or "").split(";")[0].strip().lower()
     if not nom or "." not in nom:  # pas de nom (capture d'écran envoyée telle quelle) : on devine l'extension
-        ext = ext_vue or EXT_DE_TYPE.get(type_annonce) or ("txt" if _texte(octets) else "bin")
+        ext = ext_vue or EXT_DE_TYPE.get(type_annonce) or ("txt" if _texte(debut) else "bin")
         nom = (nom or ("capture" if (type_vu or "").startswith("image/") else "fichier")) + "." + ext
-    os.makedirs(PARTAGES, exist_ok=True)
     # le raccourci iPhone envoie parfois le même fichier 2 ou 3 fois (même taille, à quelques secondes) : on n'en garde qu'un
     for dossier in (PARTAGES, os.path.join(PARTAGES, "pris")):
         try:
             for n in os.listdir(dossier):
                 c = os.path.join(dossier, n)
-                if os.path.isfile(c) and os.path.getsize(c) == len(octets) and time.time() - os.path.getmtime(c) < 120:
-                    with open(c, "rb") as f:  # même taille ET même contenu (deux captures différentes peuvent peser pareil)
-                        if f.read() == octets:
-                            return 200, {"ok": True, "nom": n, "doublon": True}
+                if (NOM_PARTAGE_OK.fullmatch(n) and os.path.isfile(c) and os.path.getsize(c) == taille
+                        and time.time() - os.path.getmtime(c) < 120 and _empreinte(c) == empreinte):
+                    os.remove(tmp)
+                    return 200, {"ok": True, "nom": n, "doublon": True}
         except OSError:
             pass
     fichier = f"{int(time.time() * 1000)}--{nom}"
-    with open(os.path.join(PARTAGES, fichier), "wb") as f:
-        f.write(octets)
+    nommer = not pris and sans_nom and not (type_vu or "").startswith("image/")
+    if nommer:  # document d'une appli, envoyé sans nom : caché du bandeau le temps de lui trouver un vrai nom (60 s au plus)
+        EN_NOMMAGE[fichier] = time.time()
+    os.replace(tmp, os.path.join(PARTAGES, "pris" if pris else "", fichier))
+    if nommer:
+        threading.Thread(target=nommer_partage, args=(fichier,), daemon=True).start()
     return 200, {"ok": True, "nom": fichier}
+
+
+def partage_chemin(nom):
+    """Où est un fichier partagé : en attente ou déjà « pris » (joint). None s'il n'existe plus."""
+    if not NOM_PARTAGE_OK.fullmatch(str(nom or "")):
+        return None
+    for c in (os.path.join(PARTAGES, nom), os.path.join(PARTAGES, "pris", nom)):
+        if os.path.isfile(c):
+            return c
+    return None
+
+
+EN_NOMMAGE = {}
+NOMS_VIDES = {"", "fichier", "file", "document", "pdf", "untitled", "sans-titre", "texte", "download", "telechargement"}
+LIEN_RE = re.compile(r"https?://[^\s<>\"']+", re.I)
+BOUTS_VIDES = {"p", "reel", "reels", "tv", "status", "statuses", "video", "videos", "watch", "shorts", "share", "s", "photo",
+               "photos", "post", "posts", "i", "web", "en", "fr", "intl", "amp", "index.html", "index.php"}
+SITES_AUTRES_NOMS = {"youtu": "youtube", "twitter": "x", "fxtwitter": "x", "vxtwitter": "x", "fb": "facebook", "lnkd": "linkedin"}
+REFUS_IA = re.compile(r"\b(je ne|ne peux|n.?ai pas|desole|pas d.?outil|pas d.?acces|colle.moi|inconnu|cannot|can.?t|unable|sorry|"
+                      r"i don.?t|i do not)\b", re.I)
+
+
+def nom_de_lien(texte):
+    """Texte partagé qui n'est qu'un lien (6 mots autour au plus) → nom tiré du lien, sans IA :
+    « https://www.instagram.com/p/Abc123/?img_index=4 » → « lien-instagram-Abc123 ». "" si ce n'est pas surtout un lien."""
+    liens = LIEN_RE.findall(texte or "")
+    if not liens or len(LIEN_RE.sub(" ", texte).split()) > 6:
+        return ""
+    sites, bouts = [], []
+    for i, lien in enumerate(liens):
+        u = urllib.parse.urlsplit(lien.rstrip(".,;:!?)»"))
+        hote = [h for h in (u.hostname or "").lower().split(".") if h]
+        site = hote[-3] if len(hote) >= 3 and hote[-2] in ("co", "com", "org", "net", "gov", "ac") else (hote[-2] if len(hote) >= 2 else "web")
+        site = SITES_AUTRES_NOMS.get(site, site)
+        if site not in sites:
+            sites.append(site)
+        if i == 0:  # identifiants du 1er lien : vidéo YouTube (?v=), compte et n° du post…
+            bouts = urllib.parse.parse_qs(u.query).get("v", [])[:1]
+            bouts += [urllib.parse.unquote(b).lstrip("@") for b in u.path.split("/") if b and b.lower() not in BOUTS_VIDES]
+    nom = f"lien-{sites[0]}-" + "-".join(bouts[:2]) if len(liens) == 1 else f"{len(liens)}-liens-" + "-".join(sites[:3])
+    return nom_propre(nom)[:80]
+
+
+def nom_ia_valable(reponse):
+    """Le nom proposé par Haiku, ou "" s'il ressemble à une phrase ou à un refus plutôt qu'à un nom de fichier."""
+    r = (reponse or "").strip("`\"' .")
+    simple = unicodedata.normalize("NFKD", r).encode("ascii", "ignore").decode()
+    mots = [m for m in re.split(r"[\s_-]+", simple) if m]
+    if not mots or len(mots) > 9 or len(r) > 90 or REFUS_IA.search(simple) or simple.lower() in NOMS_VIDES:
+        return ""
+    return nom_propre(r)[:80]
+
+
+def nom_par_ia(texte):
+    """Un nom court proposé par Haiku d'après le début du texte ; "" si la réponse n'est pas un nom."""
+    texte = re.sub(r"\d{1,2}( ?\d{2}){5,}", "", texte)  # pas de numéro de sécurité sociale ou de compte envoyé à l'IA
+    consigne = ("Voici le début d'un document. Donne-lui un nom de fichier court en français : 2 à 5 mots qui disent ce que c'est "
+                "et de qui il vient, plus la date du document si elle y figure (format JJ-MM-AAAA), mots séparés par des tirets, "
+                "sans accents, sans extension, sans nom de personne. N'essaie pas d'ouvrir les liens. Si tu ne peux pas le nommer, "
+                "réponds seulement : inconnu. Réponds par le nom seul.\n\n" + texte)
+    env = dict(os.environ, HOME="/root", PATH=kitconf.PATH_ROBOTS)
+    r = subprocess.run([kitconf.CLAUDE_BIN, "-p", "--model", "haiku", "--strict-mcp-config", "--tools", ""],
+                       input=consigne, capture_output=True, text=True, timeout=90, cwd="/tmp", env=env)
+    if r.returncode != 0 or "authenticate" in (r.stdout + r.stderr).lower():
+        raise RuntimeError(f"l'IA n'a pas répondu (code {r.returncode})")
+    return nom_ia_valable(((r.stdout or "").strip().splitlines()[-1:] or [""])[0])
+
+
+def nommer_partage(fichier):
+    """Un fichier arrivé sans nom (beaucoup d'applis créent le PDF à la volée) prend, dans l'ordre : le titre du PDF ; le nom du lien
+    si ce n'est qu'un lien ; un nom proposé par Haiku (seulement si l'abonnement n'est pas en mode économe) ; ses premiers mots.
+    En cas d'échec il garde son nom, et c'est écrit dans le journal du Cockpit."""
+    chemin = os.path.join(PARTAGES, fichier)
+    ms, ancien = fichier.split("--", 1)
+    ext = ancien.rsplit(".", 1)[-1] if "." in ancien else ""
+    try:
+        titre = texte = ""
+        if ext == "pdf":  # pdfinfo et pdftotext : paquet poppler-utils
+            info = subprocess.run(["pdfinfo", chemin], capture_output=True, text=True, timeout=20).stdout
+            titre = next((l.split(":", 1)[1].strip() for l in info.splitlines() if l.startswith("Title:")), "")
+            texte = subprocess.run(["pdftotext", "-l", "2", chemin, "-"], capture_output=True, text=True, timeout=30).stdout
+        elif ext in ("txt", "md", "csv", "json", "html"):
+            with open(chemin, "rb") as f:
+                texte = f.read(4000).decode("utf-8", "ignore")
+        nouveau = nom_propre(titre)
+        if len(nouveau) < 4 or nouveau.lower() in NOMS_VIDES:
+            nouveau = "" if ext == "pdf" else nom_de_lien(texte)
+        texte = " ".join(texte.split())[:1500]
+        if not nouveau and texte and not kitconf.ECONOME:
+            nouveau = nom_par_ia(texte)
+        if not nouveau and texte:
+            nouveau = nom_propre(" ".join(re.findall(r"[^\W\d_]{2,}", texte)[:5]))[:80]
+        if len(nouveau) < 4:
+            raise RuntimeError("aucun nom trouvé dans le contenu")
+        if ext and not nouveau.lower().endswith("." + ext):
+            nouveau += "." + ext
+        os.replace(chemin, os.path.join(PARTAGES, f"{ms}--{nouveau}"))
+    except Exception as e:
+        print(f"partage pas renommé ({fichier}) : {e}", flush=True)
+    finally:
+        EN_NOMMAGE.pop(fichier, None)
 
 
 def _texte(octets):
@@ -874,7 +1104,8 @@ def _texte(octets):
 def partages():
     """Les fichiers partagés des dernières 24 h qui attendent d'être joints."""
     try:
-        noms = sorted(n for n in os.listdir(PARTAGES) if NOM_PARTAGE_OK.fullmatch(n))
+        noms = sorted(n for n in os.listdir(PARTAGES) if NOM_PARTAGE_OK.fullmatch(n)
+                      and time.time() - EN_NOMMAGE.get(n, 0) > 60)  # pas ceux qu'on est en train de nommer
     except OSError:
         noms = []
     limite, l = time.time() - 86400, []
@@ -894,11 +1125,12 @@ def partages():
 
 
 def partage_fichier(nom):
-    if not NOM_PARTAGE_OK.fullmatch(nom or "") or not os.path.isfile(os.path.join(PARTAGES, nom)):
-        return 404, b"", "text/plain"
-    with open(os.path.join(PARTAGES, nom), "rb") as f:
-        octets = f.read()
-    return 200, octets, type_de(nom.split("--", 1)[1], octets)
+    """(chemin, type) d'un fichier qui attend d'être joint, ou (None, "") ; serveur.py l'envoie par morceaux."""
+    c = os.path.join(PARTAGES, str(nom or ""))
+    if not NOM_PARTAGE_OK.fullmatch(str(nom or "")) or not os.path.isfile(c):
+        return None, ""
+    with open(c, "rb") as f:
+        return c, type_de(nom.split("--", 1)[1], f.read(16))
 
 
 def partages_pris(req):

@@ -3,11 +3,12 @@
 
 3 pages : Claude (conversations), Serveur (suivi du VPS), Jetons (Token Tracker, cadre sur /jetons/).
 GET  /data.json            mesures du VPS ($COCKPIT_DATA/data.json, écrit par collecte.py toutes les 5 min) ;
-GET  /version              signature des fichiers de www/ (la page affiche « Nouvelle version » si elle change) ;
+GET  /version              signature des fichiers de www/ (la page affiche « Nouvelle version » si elle change) et l'abonnement (forfait) ;
+POST /actualiser           relit les quotas Claude (quelques secondes) puis les mesures du VPS ; GET /actualiser/etat : où ça en est.
 GET  /claude/conversations, /claude/conversation, /claude/etat, /claude/chercher, /claude/resume, /claude/image, /claude/fichier,
      /claude/partages, /claude/partage et POST /claude/message, /arreter, /file, /supprimer, /restaurer, /renommer, /epingler,
      /repartir, /vu, /partage, /partages/pris : l'écran Claude (claude_cockpit.py).
-POST /claude/partage       « AirDrop maison » : fichier brut dans le corps (50 Mo au plus), nom facultatif (?nom= ou en-tête X-Nom).
+POST /claude/partage       « AirDrop maison » : fichier brut dans le corps, sans limite de taille, nom facultatif (?nom= ou en-tête X-Nom).
 GET  /captures/<nom>     images montrées par Claude dans le chat ($COCKPIT_DATA/captures).
 GET  /lien/cadre?u=        un site accepte-t-il d'être affiché dans une fenêtre du Cockpit (liens.js) ? {cadre: true|false}
 GET  /modeles.json         liste des modèles Claude ($COCKPIT_DATA/modeles.json, tenue à jour par modeles.py).
@@ -25,12 +26,14 @@ import http.server
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
 import time
 import unicodedata
 import urllib.parse
+import urllib.request
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
@@ -41,7 +44,9 @@ import vps  # noqa: E402  (page Serveur : fichiers, vitesse, sauvegarde)
 WWW = os.path.join(ICI, "www")
 PROXIES = {"/jetons": kitconf.PORT_JETONS, "/dictee": kitconf.PORT_DICTEE}
 PROXY_MAXI = 100 * 1024 * 1024
-PARTAGE_MAXI = 50 * 1024 * 1024
+VERROU_ACTU, DELAI_ACTU = threading.Lock(), 20  # ↻ : 20 s au moins entre deux mises à jour
+ACTU = {"etape": "", "debut": 0.0, "debut_etape": 0.0, "duree": 0, "habituel": {"jetons": None, "cockpit": None}}
+DUREES = {"jetons": [], "cockpit": []}  # durées réelles des deux étapes depuis le démarrage du Cockpit
 # en-têtes recopiés tels quels entre le navigateur et les services (le reste : hop-by-hop ou inutile)
 ENTETES_DEMANDE = ("Content-Type", "Accept", "Accept-Language", "Range", "If-None-Match", "If-Modified-Since", "Authorization",
                    "Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers", "User-Agent")
@@ -74,9 +79,11 @@ def normaliser(nom):
 
 
 def prenom_html(corps):
-    """index.html : le prénom de la config (COCKPIT_PRENOM) à la place de __PRENOM__ et son initiale à la place de __INITIALE__."""
+    """index.html : le prénom de la config (COCKPIT_PRENOM) à la place de __PRENOM__ et son initiale à la place de __INITIALE__,
+    l'abonnement Claude (« pro » ou « max ») à la place de __FORFAIT__."""
     p = kitconf.PRENOM or ""
-    return corps.replace(b"__PRENOM__", p.encode()).replace(b"__INITIALE__", (p[:1].upper() or "C").encode())
+    return (corps.replace(b"__PRENOM__", p.encode()).replace(b"__INITIALE__", (p[:1].upper() or "C").encode())
+            .replace(b"__FORFAIT__", kitconf.FORFAIT.encode()))
 
 
 
@@ -221,7 +228,7 @@ class Cockpit(http.server.SimpleHTTPRequestHandler):
             st = os.stat(ic)
             with open(ic, "rb") as f:
                 corps = prenom_html(f.read())
-            etag = f'"{int(st.st_mtime_ns):x}-{len(corps):x}"'
+            etag = f'"{int(st.st_mtime_ns):x}-{len(corps):x}-{kitconf.FORFAIT}"'
             self.envoyer_corps(200, corps, "text/html; charset=utf-8", etag, st.st_mtime)
             return True
         if os.path.isdir(chemin):
@@ -266,19 +273,13 @@ class Cockpit(http.server.SimpleHTTPRequestHandler):
                 pass
             return self.envoyer_corps(200, corps, "application/json; charset=utf-8")
         if chemin == "/claude/fichier":
-            code, corps, nom = claude_cockpit.fichier(un("id"), un("f"))
-            self.send_response(code)
-            self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(nom.split("-", 2)[-1] if nom else "fichier"))
-            self.send_header("Content-Length", str(len(corps)))
-            self.end_headers()
-            self.wfile.write(corps)
-            return
+            return self.envoyer_fichier(claude_cockpit.fichier(un("id"), un("f")), "application/octet-stream", un("f").split("-", 2)[-1])
         if chemin == "/claude/partages":  # fichiers envoyés par le raccourci « Envoyer au Cockpit », en attente
             return self.repondre(200, claude_cockpit.partages())
-        if chemin in ("/claude/partage", "/claude/image"):
-            code, corps, type_ = (claude_cockpit.partage_fichier(un("f")) if chemin == "/claude/partage"
-                                  else claude_cockpit.image(un("id"), un("f")))
+        if chemin == "/claude/partage":
+            return self.envoyer_fichier(*claude_cockpit.partage_fichier(un("f")))
+        if chemin == "/claude/image":
+            code, corps, type_ = claude_cockpit.image(un("id"), un("f"))
             self.send_response(code)
             self.send_header("Content-Type", type_)
             self.send_header("Content-Length", str(len(corps)))
@@ -290,7 +291,12 @@ class Cockpit(http.server.SimpleHTTPRequestHandler):
         if chemin == "/version":
             sig = sorted((f, int(os.stat(os.path.join(WWW, f)).st_mtime), os.stat(os.path.join(WWW, f)).st_size)
                          for f in os.listdir(WWW) if re.fullmatch(r"[\w.-]+\.(js|css|html)", f) and os.path.isfile(os.path.join(WWW, f)))
-            return self.repondre(200, {"v": hashlib.sha1(repr(sig).encode()).hexdigest()[:12], "fichiers": len(sig)})
+            return self.repondre(200, {"v": hashlib.sha1(repr(sig).encode()).hexdigest()[:12], "fichiers": len(sig), "forfait": kitconf.FORFAIT})
+        if chemin == "/actualiser/etat":
+            n, etape = time.time(), ACTU["etape"]
+            return self.repondre(200, {"etape": etape, "ecoule": round(n - ACTU["debut"], 1) if etape else 0,
+                                       "ecoule_etape": round(n - ACTU["debut_etape"], 1) if etape else 0,
+                                       "duree_derniere": ACTU["duree"], "habituel": ACTU["habituel"]})
         if chemin == "/claude/etat":
             return self.repondre(200, claude_cockpit.etat())
         if chemin == "/claude/conversations":
@@ -312,6 +318,19 @@ class Cockpit(http.server.SimpleHTTPRequestHandler):
         if self.statique() or self.media():
             return
         return super().do_GET()
+
+    def envoyer_fichier(self, chemin, type_, telecharger=""):
+        """Un fichier envoyé par morceaux (il peut être plus gros que la mémoire) ; telecharger : le nom sous lequel il s'enregistre."""
+        if not chemin:
+            return self.repondre(404, {"ok": False, "erreur": "fichier introuvable"})
+        with open(chemin, "rb") as f:
+            self.send_response(200)
+            self.send_header("Content-Type", type_)
+            self.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
+            if telecharger:
+                self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(telecharger))
+            self.end_headers()
+            shutil.copyfileobj(f, self.wfile, 262144)
 
     def capture(self, nom):
         """Une image ou une vidéo courte rangée par Claude dans $COCKPIT_DATA/captures (sous-dossiers permis, rien au-dessus)."""
@@ -402,13 +421,12 @@ class Cockpit(http.server.SimpleHTTPRequestHandler):
         prefixe = self.prefixe_proxy(chemin)
         if prefixe:
             return self.proxy(prefixe)
-        if chemin == "/claude/partage":  # « AirDrop maison » : n'importe quel fichier, brut dans le corps (50 Mo au plus)
+        if chemin == "/claude/partage":  # « AirDrop maison » : n'importe quel fichier, écrit sur le disque au fil de l'envoi
             n = int(self.headers.get("Content-Length") or 0)
-            if not 0 < n <= PARTAGE_MAXI:
-                return self.repondre(413 if n else 400, {"ok": False, "erreur": "fichier vide ou trop lourd (50 Mo au plus)"})
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             nom = q.get("nom", [""])[0] or urllib.parse.unquote(self.headers.get("X-Nom") or "")
-            return self.repondre(*claude_cockpit.partage_recevoir(self.rfile.read(n), nom, self.headers.get("Content-Type") or ""))
+            return self.repondre(*claude_cockpit.partage_recevoir(self.rfile, n, nom, self.headers.get("Content-Type") or "",
+                                                                  pris=q.get("pris", [""])[0] == "1"))
         if chemin == "/claude/partages/pris":
             try:
                 req = self.lire_corps()
@@ -428,9 +446,45 @@ class Cockpit(http.server.SimpleHTTPRequestHandler):
             return self.repondre(*routes[chemin](req))
         if vps.post(self, chemin):
             return
+        if chemin == "/actualiser":
+            return self.actualiser()
         if chemin == "/redemarrer":
             return self.redemarrer()
         self.repondre(404, {"ok": False})
+
+    def actualiser(self):
+        """↻ : les quotas Claude d'abord (Token Tracker, quelques secondes ; l'historique des conversations reste relu par son
+        minuteur), puis les mesures du VPS. Une étape trop longue n'empêche pas de répondre."""
+        with VERROU_ACTU:
+            if ACTU["etape"] or time.time() - ACTU["debut"] < DELAI_ACTU:
+                return self.repondre(429, {"ok": False, "erreur": "trop rapproché"})
+            ACTU.update(etape="jetons", debut=time.time(), debut_etape=time.time())
+
+        def quotas():
+            dem = urllib.request.Request(f"http://127.0.0.1:{kitconf.PORT_JETONS}/actualiser", data=b"", method="POST")
+            with urllib.request.urlopen(dem, timeout=150) as r:
+                return bool(json.load(r).get("ok"))
+
+        def mesures():
+            return subprocess.run(["systemctl", "start", "cockpit-collecte.service"], capture_output=True, timeout=120).returncode == 0
+
+        faits = {}
+        try:
+            for etape, faire in (("jetons", quotas), ("cockpit", mesures)):
+                ACTU.update(etape=etape, debut_etape=time.time())
+                try:
+                    faits[etape] = faire()
+                except Exception:
+                    faits[etape] = False
+                if faits[etape]:
+                    d = DUREES[etape] = DUREES[etape][-19:] + [time.time() - ACTU["debut_etape"]]
+                    if len(d) >= 3:
+                        t = sorted(d)
+                        ACTU["habituel"][etape] = {"mediane": round(t[len(t) // 2]), "haut": round(t[int(len(t) * .9)]), "n": len(t)}
+        finally:
+            ACTU.update(etape="", duree=round(time.time() - ACTU["debut"]))
+        ok = faits["cockpit"]
+        self.repondre(200 if ok else 500, {"ok": ok, "token_tracker": faits["jetons"], "duree": ACTU["duree"]})
 
     def redemarrer(self):
         """Redémarre le VPS (bouton de la page Serveur) : il faut avoir tapé « redémarrer » dans la fenêtre de confirmation.

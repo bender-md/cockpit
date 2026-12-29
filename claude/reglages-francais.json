@@ -1,1 +1,1 @@
-{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "/usr/bin/python3 __CODE__/hook_francais.py", "timeout": 10}]}]}}
+{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "/usr/bin/python3 __CODE__/hook_francais.py", "timeout": 10}]}], "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "/usr/bin/python3 __CODE__/alerte_contexte.py", "timeout": 10}]}], "PostToolUse": [{"hooks": [{"type": "command", "command": "/usr/bin/python3 __CODE__/alerte_duree.py", "timeout": 10}]}]}}

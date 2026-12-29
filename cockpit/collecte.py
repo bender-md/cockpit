@@ -20,7 +20,7 @@ HISTO = os.path.join(kitconf.DATA, "historique")
 SEMAINE = 7 * 86400
 UNITE = kitconf.UNITE
 # services suivis sur la page Serveur (absents = pas installés : affichés « absent »)
-SERVICES = [s.strip() for s in kitconf.get("COCKPIT_SERVICES", "cockpit-web,cockpit-collecte.timer,jetons-web,jetons-collecte.timer,dictee,tailscaled").split(",") if s.strip()]
+SERVICES = [s.strip() for s in kitconf.get("COCKPIT_SERVICES", "cockpit-web,cockpit-collecte.timer,jetons-web,jetons-collecte.timer,dictee,dictee-local,tailscaled").split(",") if s.strip()]
 
 
 def lire_json(chemin, defaut=None):
@@ -171,6 +171,28 @@ def lire_machine():
     }
 
 
+def passage_auto_maj():
+    """L'installation automatique des mises à jour de sécurité (chaque matin) : {prevue, dernier} en secondes ; prevue = 0 si elle est coupée."""
+    try:
+        r = subprocess.run(["systemctl", "list-timers", "apt-daily-upgrade.timer", "--output=json"], capture_output=True, text=True, timeout=10)
+        t = (json.loads(r.stdout) or [{}])[0]  # liste vide = minuterie arrêtée
+        c = subprocess.run(["apt-config", "dump", "APT::Periodic::Unattended-Upgrade"], capture_output=True, text=True, timeout=10).stdout
+        allume = bool(t.get("next")) and '"' in c and c.split('"')[1] not in ("", "0")
+        return {"prevue": (t.get("next") or 0) // 10**6 if allume else 0, "dernier": (t.get("last") or 0) // 10**6}
+    except Exception:
+        return {"prevue": 0, "dernier": 0}
+
+
+def etat_maj(maj, auto, maintenant):
+    """Une mise à jour qui va s'installer seule n'allume pas de pastille. a_faire = celles qui demandent une action : installation
+    automatique coupée, ou mise à jour déjà là au dernier passage et toujours pas installée."""
+    n = maj.get("securite") or 0
+    if auto["prevue"] <= maintenant:
+        return {"a_faire": n, "prevue": 0}
+    ratees = sum(1 for vu in (maj.get("vus") or {}).values() if vu < auto["dernier"] and maj.get("t", 0) >= auto["dernier"] + 600)
+    return {"a_faire": ratees, "prevue": auto["prevue"] if n > ratees else 0}
+
+
 def lire_systeme():
     """Ce qui mérite d'être suivi en plus des jauges : trafic, mises à jour, pannes, services du Cockpit."""
     maintenant = time.time()
@@ -207,16 +229,20 @@ def lire_systeme():
         pass
     # mises à jour en attente (relu une fois par heure : apt est lent)
     maj = lire_json(os.path.join(HISTO, "maj.json"), {}) or {}
-    if maintenant - maj.get("t", 0) > 3600:
+    auto = passage_auto_maj()
+    dernier = auto["dernier"] + 600  # 10 min laissées à l'installation du matin, puis on relit sans attendre l'heure
+    if maintenant - maj.get("t", 0) > 3600 or maj.get("t", 0) < dernier <= maintenant:
         try:
-            r = subprocess.run(["apt", "list", "--upgradable"], capture_output=True, text=True, timeout=60)
+            r = subprocess.run(["apt", "list", "--upgradable"], capture_output=True, text=True, timeout=60, check=True)
             lignes = [l for l in r.stdout.splitlines() if "/" in l]
-            maj = {"t": maintenant, "total": len(lignes), "securite": sum(1 for l in lignes if "-security" in l)}
+            secu = [" ".join(l.split()[:2]) for l in lignes if "-security" in l]
+            vus = maj.get("vus") or {}
+            maj = {"t": maintenant, "total": len(lignes), "securite": len(secu), "vus": {p: vus.get(p, maintenant) for p in secu}}
             with open(os.path.join(HISTO, "maj.json"), "w") as f:
                 json.dump(maj, f)
         except Exception:
             pass
-    res["maj"] = maj
+    res["maj"] = {k: v for k, v in maj.items() if k != "vus"} | etat_maj(maj, auto, maintenant)
     res["redemarrage"] = os.path.exists("/var/run/reboot-required")
     # services en échec (tout le serveur)
     r = subprocess.run(["systemctl", "--failed", "--plain", "--no-legend"], capture_output=True, text=True, timeout=15)
@@ -244,21 +270,22 @@ def lire_systeme():
     res["sauvegarde_option"] = {"active": os.path.isfile("/etc/cockpit/sauvegarde.env"), "le": sv.get("reussie"),
                                 "taille": sv.get("taille"), "essai": sv.get("t"),
                                 "erreur": None if sv.get("ok", True) else (sv.get("message") or "échec")[-200:]}
-    # disque : à ce rythme, plein dans combien de jours (tendance sur les mesures horaires des 7 derniers jours)
+    # disque : à ce rythme, plein dans combien de jours. Rythme = médiane des variations jour par jour sur 7 jours (une seule journée
+    # ne fait pas la tendance) ; les journées avec un saut de plus de 8 Go en une heure (grand ménage, gros fichier) sont écartées.
     try:
         with open(os.path.join(HISTO, "machine.jsonl")) as f:
             pts = [json.loads(l) for l in f if l.strip()]
-        pts = [p for p in pts if p.get("disque") is not None]
-        # repartir après le dernier saut brusque (changement de serveur, gros ménage) : pas une tendance
-        sauts = [i for i in range(1, len(pts)) if abs(pts[i]["disque"] - pts[i - 1]["disque"]) > 3]
-        if sauts:
-            pts = pts[sauts[-1]:]
-        # 02/11 : seulement les 36 dernières heures (une recopie après un changement de serveur faussait la pente : « plein dans 13 j »)
-        pts = [p for p in pts if p["t"] >= pts[-1]["t"] - 36 * 3600] if pts else pts
-        if len(pts) > 12 and pts[-1]["t"] - pts[0]["t"] > 86400:
-            jours = (pts[-1]["t"] - pts[0]["t"]) / 86400
-            pente = (pts[-1]["disque"] - pts[0]["disque"]) / jours  # points de % par jour
-            res["disque_plein_jours"] = round((100 - pts[-1]["disque"]) / pente) if pente > 0.02 else None
+        d0 = shutil.disk_usage("/")
+        pts = [(p["t"], p["disque"] / 100 * d0.total / 1e9) for p in pts if p.get("disque") is not None and p["t"] >= maintenant - SEMAINE]
+        jour_de = lambda t: time.strftime("%Y-%m-%d", time.localtime(t))
+        ecartes = {jour_de(t2) for (t1, g1), (t2, g2) in zip(pts, pts[1:]) if abs(g2 - g1) > 8 and t2 - t1 <= 3600}
+        par_jour = {jour_de(t): go for t, go in pts}  # dernière mesure de chaque jour
+        cles = sorted(par_jour)
+        deltas = sorted(par_jour[y] - par_jour[x] for x, y in zip(cles, cles[1:]) if y not in ecartes)
+        if len(deltas) >= 3:
+            rythme = deltas[len(deltas) // 2]  # Go par jour
+            res["disque_rythme_go_jour"] = round(rythme, 2)
+            res["disque_plein_jours"] = round(d0.free / 1e9 / rythme) if rythme > 0.05 else None
     except Exception:
         pass
     return res

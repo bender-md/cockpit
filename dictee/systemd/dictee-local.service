@@ -1,0 +1,15 @@
+[Unit]
+Description=Dictée du Cockpit sans clé ni limite (Parakeet gardé chaud sur ce serveur)
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/cockpit/cockpit.env
+Environment=HOME=/root HF_HUB_OFFLINE=1
+ExecStart=/opt/cockpit/.venv/bin/python /opt/cockpit/dictee/local/moteur.py
+Restart=always
+RestartSec=2
+MemoryMax=2500M
+MemorySwapMax=0
+
+[Install]
+WantedBy=multi-user.target

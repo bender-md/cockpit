@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Installe tout le Cockpit Kit sur un VPS Ubuntu/Debian, en root. On peut le relancer sans risque (rien n'est écrasé dans les données).
 #
-#   ./install.sh --prenom "Alex" [--url https://machine.tailnet.ts.net] [--whisper-local]
+#   ./install.sh --prenom "Alex" [--url https://machine.tailnet.ts.net] [--forfait pro|max]
+#   --forfait : ton abonnement Claude. pro (≈ 20 €, mode économe) ou max (≈ 100 € et plus). Se change plus tard : /opt/cockpit/forfait.sh
 #   ./install.sh --verifier            (ne change rien : vérifie seulement)
 #
 # Les clés d'API (facultatives) se donnent par l'environnement, jamais en argument (elles finiraient dans l'historique) :
@@ -11,14 +12,15 @@ set -euo pipefail
 KIT="$(cd "$(dirname "$0")" && pwd)"
 CONF=/etc/cockpit/cockpit.env
 SECRETS=/etc/cockpit/secrets.env
-PRENOM=""; URL=""; WHISPER=""; VERIF=0
+PRENOM=""; URL=""; FORFAIT=""; VERIF=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --prenom) PRENOM="$2"; shift 2 ;;
     --url) URL="${2%/}"; shift 2 ;;
-    --whisper-local) WHISPER="--whisper-local"; shift ;;
+    --forfait) FORFAIT="$2"; shift 2; case "$FORFAIT" in pro|max) ;; *) echo "--forfait : pro ou max"; exit 1 ;; esac ;;
+    --whisper-local) shift ;;  # ancienne option : la dictée du serveur est installée d'office
     --verifier) VERIF=1; shift ;;
-    -h|--help) sed -n 2,10p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,11p "$0"; exit 0 ;;
     *) echo "Option inconnue : $1"; exit 1 ;;
   esac
 done
@@ -47,6 +49,7 @@ echo "== Paquets de base"
 export DEBIAN_FRONTEND=noninteractive
 manque=""
 for p in python3 curl tmux ffmpeg git; do command -v $p >/dev/null || manque="$manque $p"; done
+command -v pdftotext >/dev/null || manque="$manque poppler-utils"  # titre d'un PDF reçu sans nom
 python3 -c "import zoneinfo" 2>/dev/null || manque="$manque tzdata"
 [ -n "$manque" ] && { apt-get update -qq; apt-get install -y -qq $manque; }
 
@@ -76,6 +79,11 @@ fi
 regler() { grep -q "^$1=" "$CONF" && sed -i "s|^$1=.*|$1=$2|" "$CONF" || echo "$1=$2" >> "$CONF"; }
 [ -n "$PRENOM" ] && regler COCKPIT_PRENOM "$PRENOM"
 [ -n "$URL" ] && regler COCKPIT_URL "$URL"
+if [ -z "$FORFAIT" ] && ! grep -q "^COCKPIT_FORFAIT=" "$CONF"; then  # pas dit : pro, sauf si plusieurs comptes tournent déjà
+  n=$(python3 -c "import json;print(len(json.load(open('/var/lib/cockpit/comptes/comptes.json'))['comptes']))" 2>/dev/null || echo 1)
+  if [ "$n" -gt 1 ]; then FORFAIT=max; else FORFAIT=pro; fi
+fi
+[ -n "$FORFAIT" ] && regler COCKPIT_FORFAIT "$FORFAIT"
 touch "$SECRETS"; chmod 600 "$SECRETS"
 secret() { [ -n "${2:-}" ] || return 0; grep -q "^$1=" "$SECRETS" && sed -i "s|^$1=.*|$1=$2|" "$SECRETS" || echo "$1=$2" >> "$SECRETS"; echo "  $1 enregistrée"; }
 secret GROQ_API_KEY "${GROQ_API_KEY:-}"
@@ -92,7 +100,10 @@ fi
 echo "== Modules"
 bash "$KIT/cockpit/installer.sh"
 bash "$KIT/jetons/installer.sh"
-bash "$KIT/dictee/installer.sh" $WHISPER
+bash "$KIT/dictee/installer.sh"
+install -m 755 "$KIT/forfait.sh" "$COCKPIT_HOME/forfait.sh"
+"$COCKPIT_HOME/forfait.sh" --regles "$KIT"
+git -C "$KIT" rev-parse HEAD > "$COCKPIT_HOME/version-kit" 2>/dev/null || rm -f "$COCKPIT_HOME/version-kit"  # sert à mettre-a-jour.py
 
 if command -v tailscale >/dev/null && tailscale status >/dev/null 2>&1; then
   echo "== Tailscale : le Cockpit sur https (tailnet seulement)"
@@ -101,4 +112,5 @@ fi
 
 verifier || true
 echo
+echo "Abonnement Claude : $(grep -oP "^COCKPIT_FORFAIT=\K.*" "$CONF")"
 echo "Adresse du Cockpit : ${COCKPIT_URL:-(pas encore : relier Tailscale puis relancer ./install.sh)}"

@@ -1111,12 +1111,12 @@ async function rendreDictee() {
       <span>En dictant</span><span class="rail"><i style="width:${J.ecrit ? pc(J.parole, J.ecrit) : 0}%"></i></span><b>${mn(J.parole)}</b></div>
     <div class="dz-note2">Depuis le début : <b>${mn(s.total.gagne)} gagnées</b> · ${fr(s.total.mots)} mots · ${J.dictees} dictée${J.dictees > 1 ? "s" : ""} aujourd'hui</div>
     <div class="dz-note2 petite">Écrire au téléphone ≈ ${s.frappe} mots/min ; toi, tu parles à ${s.vitesse}.</div>
-    <div class="dz-sec">Quotas gratuits du jour</div>
+    <div class="dz-sec">Ce qui écrit tes dictées, aujourd'hui</div>
+    ${Q.parakeet != null ? fois("Ton serveur (Parakeet)", Q.parakeet, "gratuit, sans limite") : ""}
     ${Q.gemini3 ? jg("Gemini 3 Flash", Q.gemini3, "le plus précis · " + rz) : ""}
     ${Q.gemini_avis ? jg("Gemini 3.5 et 3.6", Q.gemini_avis, "2e avis du secours") : ""}
-    ${Q.groq && Q.groq.limite ? jg("Groq Whisper", Q.groq, "secours") : ""}
-    ${Q.haiku != null ? fois("Claude Haiku", Q.haiku, "nettoyage du secours · ton abonnement") : ""}
-    ${Q.local != null ? fois("Whisper serveur", Q.local, "dernier secours, moins précis") : ""}
+    ${Q.groq && Q.groq.limite ? jg("Groq Whisper", Q.groq, "gratuit, limité par jour") : ""}
+    ${Q.haiku != null ? fois("Claude Haiku", Q.haiku, "corrige le texte · ton abonnement Claude") : ""}
     <div class="dz-sec">7 derniers jours</div>
     <div class="dz-semaine">${sem.map(x => `<div>${x.n || ""}<i style="height:${Math.round(40 * x.n / maxj)}px"></i>${x.jour}</div>`).join("")}</div>`;
   z.hidden = false;

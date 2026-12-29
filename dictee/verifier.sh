@@ -13,6 +13,13 @@ if [ -z "${SANS_SYSTEMD:-}" ]; then
   systemctl is-active --quiet dictee.service || pb "le service dictee ne tourne pas (journalctl -u dictee -n 30)"
 fi
 sante="$(curl -fsS -m 5 "$B/sante" 2>/dev/null)" || pb "la dictée ne répond pas sur $B"
+parakeet="$(echo "$sante" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("parakeet",""))' 2>/dev/null)"
+case "$parakeet" in
+  pret|charge) echo "Dictée sur le serveur (Parakeet) : en marche, sans clé et sans limite" ;;
+  eteint) pb "la dictée du serveur est arrêtée (systemctl restart dictee-local ; journalctl -u dictee-local -n 30)" ;;
+  absent) if [ -n "${GROQ_API_KEY:-}${GOOGLE_API_KEY:-}" ]; then echo "Dictée sur le serveur (Parakeet) : pas installée, elle passe par la clé posée"
+          else pb "aucun moteur de dictée : relancer dictee/installer.sh, ou poser GROQ_API_KEY (gratuit) dans /etc/cockpit/secrets.env"; fi ;;
+esac
 [ -n "$sante" ] && echo "Moteurs : $(echo "$sante" | python3 -c 'import json,sys; print(", ".join(json.load(sys.stdin)["moteurs"]) or "aucun")')"
 curl -fsS -m 5 "$B/stats" 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "jour" in d and "quotas" in d' 2>/dev/null \
   || pb "/stats ne répond pas comme prévu (carte Dictée du Token Tracker)"
@@ -34,8 +41,8 @@ else
 fi
 [ -f "$DATA/dictee/contexte/mots-proposes.md" ] && echo "À faire : des mots attendent la validation de l'utilisateur ($DATA/dictee/contexte/mots-proposes.md)"
 
-# vrai essai de bout en bout, seulement si la clé Groq est posée (dictée de test : ne compte pas dans les chiffres)
-if [ -n "${GROQ_API_KEY:-}" ]; then
+# vrai essai de bout en bout, dès qu'un moteur existe (dictée de test : ne compte pas dans les chiffres)
+if [ -n "${GROQ_API_KEY:-}" ] || [ "$parakeet" = pret ] || [ "$parakeet" = charge ]; then
   T="$(mktemp -d)"
   if command -v espeak-ng >/dev/null; then
     espeak-ng -v fr -s 150 -w "$T/a.wav" "Bonjour, ceci est un essai de la dictée." 2>/dev/null
@@ -51,7 +58,7 @@ if [ -n "${GROQ_API_KEY:-}" ]; then
   elif [ -n "$attendu" ] && ! echo "$corps" | grep -qi "$attendu"; then pb "essai de dictée : texte inattendu : $corps"
   else echo "Essai de dictée : ok ($(echo "$corps" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["moteur"], d["ms"], "ms :", d["texte"][:80])'))"; fi
 else
-  echo "Pas de GROQ_API_KEY : essai de dictée sauté."
+  echo "Aucun moteur en marche : essai de dictée sauté."
 fi
 [ $ok = 0 ] && echo "Dictée : tout va bien."
 exit $ok

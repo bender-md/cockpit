@@ -6,7 +6,8 @@ Installé en $COCKPIT_HOME/claude/lancer.py. Lancé par claude_cockpit.py dans s
 
 Lit    $COCKPIT_DATA/convs/<conv>/demande.json  {texte, autoriser: [outils permis pour ce message seulement]}
 Écrit  convs/<conv>/evenements.jsonl  ce que le Cockpit affiche, une ligne par événement simplifié ;
-       convs/<conv>/brut.jsonl        la sortie complète de `claude -p --output-format stream-json` ;
+       convs/<conv>/brut.jsonl        la sortie complète de `claude -p --output-format stream-json`, sans les images
+                                      (un repère les remplace, l'original est dans sessions/) ;
        convs/<conv>/meta.json         titre, session, statut, compte.
 
 Rotation : l'enveloppe claude/bin/claude choisit le compte à l'appel. Si le compte bloque (quota, connexion),
@@ -16,6 +17,7 @@ Les conversations de tous les comptes sont rangées au même endroit (sessions/)
 import base64
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -38,16 +40,20 @@ JOURNAL_COMPTES = os.path.join(ICI, "comptes", "journal.jsonl")
 MCP = os.path.join(CODE, "mcp.json")  # vide (--strict-mcp-config : aucun outil MCP chargé à chaque tour)
 REGLAGES = os.path.join(ICI, "reglages-francais.json")  # écrit au premier tour (chemin du hook selon l'installation)
 PRENOM = kitconf.PRENOM or "la personne"
+ECONOME = kitconf.ECONOME  # petit abonnement : Sonnet par défaut, contexte résumé plus tôt, pas d'assistants en parallèle
+# taille à laquelle Claude Code résume lui-même la conversation : plus elle est grande, plus chaque message relit et use de quota
+FENETRE_RESUME = 200000 if ECONOME else 1000000
 
 
 def reglages():
-    """Le hook « toujours en français » (hook_francais.py), avec le bon chemin de cette installation."""
+    """Les hooks (toujours en français, alertes de contexte et de durée), avec le bon chemin de cette installation."""
     modele = lire(os.path.join(CODE, "reglages-francais.json"), {})
     txt = json.dumps(modele).replace("__CODE__", CODE)
     try:
         if not os.path.exists(REGLAGES) or open(REGLAGES).read() != txt:
-            with open(REGLAGES, "w") as f:
+            with open(f"{REGLAGES}.{os.getpid()}", "w") as f:
                 f.write(txt)
+            os.replace(f"{REGLAGES}.{os.getpid()}", REGLAGES)
     except OSError:
         pass
     return REGLAGES
@@ -110,15 +116,17 @@ CONSIGNE = (f"Tu es lancé depuis l'écran « Claude » du Cockpit de {PRENOM}, 
             "Dès qu'un travail demande plus de 3 actions, commence par faire ta liste d'étapes avec l'outil TaskCreate (une tâche par "
             "étape, 3 à 8, titres courts en français), puis tiens-la à jour avec TaskUpdate (in_progress quand tu commences une étape, "
             "completed quand elle est finie et vérifiée) : c'est la barre d'avancement du Cockpit. "
-            # une fois la réponse finie, Claude ne reparle plus et l'assistant est coupé 10 min après
+            # une fois la réponse finie, Claude ne reparle plus jusqu'au retour de l'assistant
             "Quand tu confies une tâche à un assistant (outil Agent) et que tu as besoin de son résultat, ne termine jamais ta réponse "
             "avant de l'avoir reçu. Le plus simple : lance-le sans arrière-plan ; pendant qu'il travaille, le Cockpit écrit tout seul "
-            "un point toutes les 3 minutes.")
+            "un point toutes les 3 minutes."
+            + (f" Le quota de l'abonnement est petit : pas d'assistants en parallèle sauf si {PRENOM} le demande, et lis seulement les "
+               "parties utiles des fichiers." if ECONOME else ""))
 
 # modes du Cockpit → --permission-mode de Claude Code (« ignorer » : refusé en root sans IS_SANDBOX=1)
 MODES = {"auto": "auto", "manuel": "dontAsk", "modifs": "acceptEdits", "plan": "plan", "ignorer": "bypassPermissions"}
-REPRISE_QUOTA = ("Reprise automatique (rotation des comptes) : le compte précédent a atteint sa limite d'utilisation au milieu de ta "
-                 "réponse, tu continues sur un autre compte. Reprends exactement là où tu t'es arrêté : relis d'abord l'état réel des "
+REPRISE_QUOTA = ("Reprise automatique : la limite d'utilisation du compte Claude a été atteinte au milieu de ta réponse, tu peux "
+                 "maintenant continuer. Reprends exactement là où tu t'es arrêté : relis d'abord l'état réel des "
                  "fichiers, relance avec SendMessage les équipes coupées s'il y en a, termine le travail demandé, puis fais le point.")
 PANNE = [
     (re.compile(r"authentication_error|oauth|token has (expired|been revoked)|could not be refreshed|failed to authenticate|"
@@ -129,6 +137,10 @@ PANNE = [
     (re.compile(r"overloaded_error|\"api_error_status\":\s*5\d\d|api error: 5\d\d|internal server error|econnreset|socket hang up|"
                 r"fetch failed|request timed out|connection error|network error", re.I), "passagere"),
 ]
+
+
+def compte_unique():
+    return len(lire(kitconf.COMPTES, {}).get("comptes") or []) <= 1
 
 
 def connexion_morte(nom):
@@ -317,6 +329,24 @@ def pose_question(texte):
             or any(demande.search(l) for l in lignes[-3:]))
 
 
+# un petit mot de fin (« ok merci » → « avec plaisir ») n'est pas une nouvelle réponse à lire
+RE_CLOTURE = re.compile(r"\b(merci|laisse|laisser|oublie|plus tard|on verra|pas maintenant|c'est bon|c'est clair|parfait|je te (dis|dirai|dirais))\b", re.I)
+RE_ORDRE = re.compile(r"\?|\b(peux-tu|tu peux|pourquoi|comment|combien|quand|quel|quelle|quels|quelles|est-ce|qu'est-ce|cherche|vérifie|regarde|envoie|fais|continue|(?<!ça )reprends?|corrige|montre|ajoute|dis-moi|explique)\b", re.I)
+RE_A_LIRE = re.compile(r"https?://|```|\]\(|^\s*\||\berr(or|eur)|\béch(ec|ou)|\bimpossible|\brat[ée]|\bbloqu|\battention\b|\bn'ai pas (pu|réussi|trouvé)|\bn'a pas (pu|marché|fonctionné)|\bpas pu\b|\bproblème", re.I | re.M)
+
+
+def sans_interet(demande, reponse, actions):
+    """La réponse ne fait que clore l'échange : court message sans question ni ordre, courte réponse sans lien, alerte ni question.
+    Sans mot de clôture (« merci », « laisse », « plus tard »…), il faut un message très court et une réponse sans action, ou
+    minuscule. Dans le doute : False."""
+    d, r = (" ".join(str(x or "").replace("’", "'").split()) for x in (demande, reponse))
+    if not d or not r or len(d) > 80 or len(r) > 350 or "?" in r or pose_question(reponse):
+        return False
+    if RE_ORDRE.search(d) or RE_A_LIRE.search(str(reponse).replace("’", "'")):
+        return False
+    return bool(RE_CLOTURE.search(d)) or len(d) <= 45 and (not actions or len(r) <= 120)
+
+
 def partager_sessions():
     """Chaque compte range ses conversations dans <dossier>/projects/<dossier de travail> : on fait pointer ce
     dossier vers sessions/ pour tous les comptes, sinon un changement de compte perdrait le fil."""
@@ -348,6 +378,37 @@ def compte_de(conv, depuis):
     return None
 
 
+DEBUTS_IMAGE = ("iVBOR", "/9j/", "UklGR", "R0lGOD")  # png, jpeg, webp, gif en base64
+
+
+def images_de(o):
+    """Les images en base64 contenues dans un message de Claude Code : message…source.data et tool_use_result.file.base64."""
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k in ("data", "base64") and isinstance(v, str):
+                if len(v) > 2000 and v.startswith(DEBUTS_IMAGE):
+                    yield v
+            else:
+                yield from images_de(v)
+    elif isinstance(o, list):
+        for v in o:
+            yield from images_de(v)
+
+
+def sans_images(ligne):
+    """La ligne pour brut.jsonl, chaque image remplacée par un repère (une conversation qui lit des centaines d'images écrirait plus
+    de 1 Go ici). L'image reste entière dans sessions/<session>.jsonl ; md5 = empreinte du texte base64, pour la retrouver. Le reste
+    de la ligne ne change pas. Au moindre doute, la ligne part telle quelle."""
+    if len(ligne) < 2000 or "base64" not in ligne:
+        return ligne
+    try:
+        for v in set(images_de(json.loads(ligne))):
+            ligne = ligne.replace(f'"{v}"', f'"[image retirée, {len(v)} caractères, md5 {hashlib.md5(v.encode()).hexdigest()}, voir sessions/]"')
+    except (ValueError, RecursionError):
+        pass
+    return ligne
+
+
 class Tour:
     def __init__(self, conv):
         self.conv = conv
@@ -360,12 +421,15 @@ class Tour:
         self.debut = time.time()
         self.creations = {}
         self.dits, self.compte_agent, self.derniers_points, self.dernier_res = {}, {}, {}, {}  # suivi des assistants pour les points (17/11)
+        self.dernier_texte_le, self.nb_actions = 0, 0  # heure de cette réponse, et actions du tour (pour sans_interet)
         self.dernier_texte = ""  # la dernière réponse écrite, entière (pour savoir si elle pose une question)  # TaskCreate envoyés, en attendant leur numéro (« Task #3 created »)
 
     def evt(self, **e):
         e["t"] = round(time.time(), 1)
         self.evts.write(json.dumps(e, ensure_ascii=False) + "\n")
         self.evts.flush()
+        if e.get("k") == "outil":
+            self.nb_actions += 1
 
     def sauver(self, **maj):
         # titre, épingle… sont changés à côté (Cockpit, titrer.py) pendant le tour : on garde ce qui est sur le disque
@@ -391,13 +455,17 @@ class Tour:
                 "--allowedTools", ",".join(AUTORISES + list(self.demande.get("autoriser") or []))]
         if self.meta.get("session"):
             args += ["--resume", self.meta["session"]]
-        if self.demande.get("modele"):
-            args += ["--model", modele_complet(self.demande["modele"])]
-        if self.demande.get("effort") in ("low", "medium", "high", "xhigh", "max"):
-            args += ["--effort", self.demande["effort"]]
+        # sans modèle choisi (vieux message en file, reprise) : le même défaut que claude_cockpit.py
+        args += ["--model", modele_complet(self.demande.get("modele") or ("sonnet" if ECONOME else "opus"))]
+        effort = self.demande.get("effort")
+        args += ["--effort", effort if effort in ("low", "medium", "high", "xhigh", "max") else "medium"]
         env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_COMPTE")}
         env.update(HOME="/root", PATH=kitconf.PATH_ROBOTS,
-                   MCP_CONNECTION_NONBLOCKING="false")  # attendre les connexions (connecteurs claude.ai) avant de répondre
+                   MCP_CONNECTION_NONBLOCKING="false",  # attendre les connexions (connecteurs claude.ai) avant de répondre
+                   # Claude Code arrête sinon les assistants de fond 10 min après la fin de la réponse ; 0 = attendre leur fin
+                   CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS="0",
+                   CLAUDE_CODE_AUTO_COMPACT_WINDOW=str(FENETRE_RESUME),  # alerte_contexte.py prévient bien avant
+                   LC_COCKPIT_CONV=self.conv)  # la conversation, pour les hooks (transmise aussi par ssh, comme tout LC_*)
         if connexions:
             env["CLAUDE_CONNEXIONS"] = "1"
         if self.demande.get("compte"):
@@ -426,9 +494,9 @@ class Tour:
         # 01/11 : Claude a répondu mais une tâche de fond tourne encore (attente d'un
         # accord bancaire, agent…) : la CLI reste en vie jusqu'à sa fin. L'entrée reste ouverte tant qu'il en reste une, sinon un
         # message écrit entre-temps attendait en file jusqu'à 30 min. Fermée quand la réponse est là ET qu'aucune tâche de fond ne tourne.
-        fond, repondu = [], False
+        fond, repondu, minuteur, vide = [], False, None, False
         for ligne in p.stdout:
-            self.brut.write(ligne)
+            self.brut.write(sans_images(ligne))
             self.brut.flush()
             # 04/11 : un agent de fond coupé par la limite du compte ne fait pas
             # échouer le tour, donc la rotation ne s'en apercevait pas. On le note pour relancer la conversation sur un autre compte.
@@ -454,10 +522,23 @@ class Tour:
                 self.quota_coupe = True
             if d.get("type") == "system" and d.get("subtype") == "background_tasks_changed":
                 fond = d.get("tasks") or []
+            # à la reprise d'une session, Claude Code renvoie d'abord un résultat vide (num_turns 0, avis d'anciennes tâches) : fermer
+            # l'entrée à ce moment enverrait tout message du tour dans la file. Claude qui repart (début, nouvelle réponse, avis de fin
+            # d'un assistant) annule la fin : on ferme 5 s après un résultat sans rien de neuf (30 s s'il est vide).
             if d.get("type") == "result":
                 repondu = True
+                vide = not d.get("num_turns") and not d.get("is_error")
+            elif d.get("type") == "assistant" or (d.get("type") == "system" and d.get("subtype") == "init"):
+                repondu = False
+            if minuteur:
+                minuteur.cancel()
+                minuteur = None
             if repondu and not fond and not fin_glisser.is_set():
-                self.fermer_glisser(p, fin_glisser)
+                minuteur = threading.Timer(30 if vide else 5, self.fermer_glisser, args=(p, fin_glisser))
+                minuteur.daemon = True
+                minuteur.start()
+        if minuteur:
+            minuteur.cancel()
         if not fin_glisser.is_set():
             self.fermer_glisser(p, fin_glisser)
         code = p.wait()
@@ -573,6 +654,20 @@ class Tour:
             p["agents"].append({"id": ident, "titre": court(e.get("description") or e.get("prompt") or "un agent", 70), "action": "",
                                 "fini": False, "fond": bool(e.get("run_in_background")), "debut": time.time()})
 
+    def suivi_fond(self, d):
+        """Un assistant peut passer en arrière-plan sans que Claude l'ait demandé : task_started le dit, task_notification annonce sa
+        fin. Tant qu'il travaille, « Envoyer maintenant » ne coupe rien (claude_cockpit.assistant_au_travail)."""
+        a = next((a for a in self.plan()["agents"] if d.get("tool_use_id") and a["id"] == d["tool_use_id"]), None)
+        if not a:
+            return
+        if d["subtype"] == "task_started" and d.get("is_backgrounded"):
+            a["fond"] = True
+        elif d["subtype"] == "task_notification":
+            a["fini"] = True
+        else:
+            return
+        self.sauver()
+
     # 17/11 : pendant qu'un assistant travaille, le
     # Cockpit écrit lui-même un point toutes les 3 minutes dans la conversation (depuis quand, combien d'actions, ce qu'il dit
     # ou fait), que Claude l'attende en silence ou non
@@ -622,10 +717,10 @@ class Tour:
         if tokens:
             c["tokens"] = int(tokens)
         if maxi:
-            c["max"] = int(maxi)
+            c["max"] = min(int(maxi), FENETRE_RESUME)  # la jauge suit la taille où la conversation sera résumée
         if not c.get("max"):  # avant le premier résultat : d'après le modèle (Opus/Sonnet 5 et plus, ou « [1m] » : 1 million ; sinon 200 000)
             mod = str(self.meta.get("modele") or "")
-            c["max"] = 1000000 if re.search(r"\[1m\]|opus-5|sonnet-5|fable-5", mod) else 200000
+            c["max"] = min(1000000 if re.search(r"\[1m\]|opus-5|sonnet-5|fable-5", mod) else 200000, FENETRE_RESUME)
         if compression:
             c["compressions"] = (c.get("compressions") or [])[-19:] + [compression]
         c["maj"] = int(time.time())
@@ -668,7 +763,9 @@ class Tour:
                     self.sauver()
             self.point_assistant(d.get("parent_tool_use_id"))
             return None
-        if t == "system" and d.get("subtype") == "init":
+        if t == "system" and d.get("subtype") in ("task_started", "task_notification"):
+            self.suivi_fond(d)
+        elif t == "system" and d.get("subtype") == "init":
             # 06/11 : après « repartir à neuf » (ou toute nouvelle session),
             # les étapes de l'ancienne session restaient affichées, figées sur « 17/28 » ; les numéros repartent à 1 dans une session neuve
             p, sid = self.plan(), d.get("session_id")
@@ -686,7 +783,7 @@ class Tour:
                         continue  # 04/11 : « You've hit your session limit · resets … » : avis de la CLI, remplacé par notre message en français
                     self.evt(k="texte", texte=b["text"])
                     self.derniere_action = "écrit sa réponse"
-                    self.dernier_texte = b["text"]
+                    self.dernier_texte, self.dernier_texte_le = b["text"], time.time()
                     self.sauver(dernier=court(b["text"], 400))  # le début de la dernière réponse
                     est = estimation(b["text"])  # 30/10 (n° 3) : « ⏱️ ≈ 20 min · c'est fini quand … » → heure de fin prévue
                     if est:
@@ -727,7 +824,7 @@ class Tour:
         if p["etapes"] and all(x["statut"] == "completed" for x in p["etapes"]):
             p["etapes"] = []
         p["agents"] = [a for a in p["agents"] if not a["fini"]]
-        self.sauver(statut="en_cours", question=False)  # réponse reçue : plus rien n'attend ici
+        self.sauver(statut="en_cours", question=False, sans_interet=False)  # réponse reçue : plus rien n'attend ici
         # 04/11 :
         # jusqu'à 6 essais (5 comptes + une connexion de secours) ; connexion refusée deux fois = compte mis de côté et suivant ;
         # panne passagère = 20 s de pause puis reprise ; tous les comptes au bout = reprise toute seule dans 30 min
@@ -750,8 +847,15 @@ class Tour:
                 continue
             if panne == "quota":
                 quotas += 1
+                if compte_unique():  # un seul abonnement : un 2e essai (limite passagère), puis on attend le retour du quota
+                    if quotas >= 2:
+                        self.reprendre_plus_tard(self.minutes_avant_retour())
+                        break
+                    time.sleep(20)
+                    self.reprise_quota = True
+                    continue
                 if quotas >= 3 and self.tous_au_bout():
-                    self.reprendre_plus_tard(30)
+                    self.reprendre_plus_tard(self.minutes_avant_retour())
                     break
                 self.evt(k="info", texte="Ce compte est à court de quota : la rotation le met de côté et je reprends sur le suivant, là où j'en étais.")
                 self.reprise_quota = True
@@ -774,7 +878,10 @@ class Tour:
                 a["fini"] = True
         # « interrompu » : pas d'alerte rouge dans le Cockpit quand on attend simplement qu'un compte revienne (reprise programmée)
         self.sauver(statut="pret" if ok else "erreur", fin="terminé" if ok else "interrompu" if getattr(self, "pause", "") else "en erreur", refus=refus,
-                    question=ok and not refus and (pose_question(self.dernier_texte) or self.demande.get("mode") == "plan"))
+                    question=ok and not refus and (pose_question(self.dernier_texte) or self.demande.get("mode") == "plan"),
+                    texte_le=self.dernier_texte_le,  # l'heure où la réponse s'est affichée (la fin du tour vient quelques secondes après)
+                    sans_interet=ok and not refus and not self.demande.get("images") and not self.demande.get("fichiers")
+                    and sans_interet(self.demande.get("texte"), self.dernier_texte, self.nb_actions))
         if ok and getattr(self, "agents_coupes", False):
             self.reprise_auto()
         if ok and not refus:  # des messages envoyés pendant ce tour attendent : le premier part tout de suite
@@ -805,6 +912,17 @@ class Tour:
         except Exception:
             return False
 
+    def minutes_avant_retour(self):
+        """Dans combien de minutes un compte retrouve son quota (5 h 10 au plus : on réessaie alors) ; 30 si on ne le sait pas."""
+        try:
+            sys.path.insert(0, CODE)
+            import priorite
+            fins = [max(j.get("reset") or 0 for j in detail) for _, s, detail in priorite.choisir()[2] if s == "epuise" and detail]
+            fins = [f - time.time() for f in fins if f > time.time()]
+            return int(min(310, max(5, min(fins) / 60 + 2))) if fins else 30
+        except Exception:
+            return 30
+
     def reprendre_plus_tard(self, minutes):
         """04/11 : tous les comptes sont au bout : un message de reprise attend en tête de file et repart tout seul plus tard."""
         d = {k: self.demande.get(k) for k in ("mode", "modele", "effort")}
@@ -813,8 +931,9 @@ class Tour:
         ecrire(chemin, [d] + lire(chemin, []))
         heure = time.strftime("%H:%M", time.localtime(time.time() + minutes * 60))
         a_part(os.path.join(kitconf.HOME, "cockpit", "claude_cockpit.py"), ["suivant", self.conv], delai=f"{minutes}m")
-        self.pause = f"En pause : tous les comptes Claude sont au bout, reprise toute seule vers {heure}."
-        self.evt(k="info", texte=f"Tous les comptes Claude sont au bout pour l'instant : je reprends tout seul vers {heure}, là où j'en étais.")
+        qui = "ton quota Claude est utilisé" if compte_unique() else "tous les comptes Claude sont au bout"
+        self.pause = f"En pause : {qui}, reprise toute seule vers {heure}."
+        self.evt(k="info", texte=f"{qui[0].upper()}{qui[1:]} pour l'instant : je reprends tout seul vers {heure}, là où j'en étais.")
 
     def reprise_auto(self):
         """04/11 : des agents de fond ont été coupés par la limite du compte. On met en tête de la file un message de reprise ;

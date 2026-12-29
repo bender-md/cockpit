@@ -1,0 +1,7 @@
+# Moteur local de la dictée (Parakeet v3) : versions figées, essayées ensemble. Python 3.12 ou plus récent.
+numpy==2.5.5
+onnx-asr==0.13.0
+onnxruntime==1.32.0
+flatbuffers==26.12.11
+packaging==26.4
+protobuf==7.37.1

@@ -3,6 +3,7 @@
 python3 titrer.py <conv> [--force] : lancé par lancer.py à la fin d'un tour réussi. Un titre court (3 à 6 mots) est demandé à
 Haiku après la 1re réponse, puis refait une fois au 4e message (plus de contexte), puis revérifié tous les REVOIR messages
 sur les derniers échanges (Haiku répond GARDER s'il colle encore, sinon un nouveau titre).
+Petit abonnement (kitconf.ECONOME) : un seul titre, après la 1re réponse, et plus aucun appel ensuite.
 Jamais si le titre a été choisi à la main (meta.titre_manuel, posé par claude_cockpit.renommer)."""
 import fcntl, json, os, re, subprocess, sys, time
 
@@ -11,7 +12,7 @@ import kitconf  # noqa: E402
 
 CONVS = os.path.join(kitconf.DATA, "convs")
 CLAUDE = kitconf.CLAUDE_BIN
-PALIERS = (1, 4)  # nombre de messages de la personne au moment où on (re)titre
+PALIERS = (1,) if kitconf.ECONOME else (1, 4)  # nombre de messages de la personne au moment où on (re)titre
 REVOIR = 4  # ensuite, titre revérifié tous les 4 messages de la personne (8, 12, 16…)
 
 
@@ -61,7 +62,7 @@ def a_titrer(m, evts, force):
     if force:
         return n
     palier = max((p for p in PALIERS if n >= p), default=0)
-    if n > PALIERS[-1]:
+    if n > PALIERS[-1] and not kitconf.ECONOME:
         palier = PALIERS[-1] + (n - PALIERS[-1]) // REVOIR * REVOIR
     return n if palier and (deja or 0) < palier else 0
 
@@ -80,6 +81,9 @@ def haiku(consigne):
     env = dict(os.environ, HOME="/root", PATH=kitconf.PATH_ROBOTS)
     r = subprocess.run([CLAUDE, "-p", "--model", "haiku", "--strict-mcp-config", "--tools", ""], input=consigne,
                        capture_output=True, text=True, timeout=120, cwd="/tmp", env=env)
+    if r.returncode != 0 or re.search(r"authenticat|api error|rate limit|usage limit|hit your .{0,20}limit", r.stdout or "", re.I):
+        print(f"IA en panne (code {r.returncode}) : pas de titre", file=sys.stderr)
+        raise SystemExit(1)  # rien n'est écrit : le titre sera redemandé à la fin du prochain message
     return (r.stdout or "").strip()
 
 

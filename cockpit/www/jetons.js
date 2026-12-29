@@ -22,6 +22,7 @@ header .marque{display:none!important}header{margin:0!important;min-height:0!imp
 @media(max-width:760px){
   .filtres{margin:12px 0 14px!important;padding:0!important;background:none!important;border:0!important;position:static!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
   #periodes{justify-content:space-between}
+  .filtres{grid-template-columns:minmax(0,1fr)!important}
   #periodes button{flex:1 1 auto;min-width:0;padding:9px 6px!important;font-size:14px!important;min-height:40px}
 }
 @media(max-width:345px){#periodes button{padding:9px 3px!important;font-size:13px!important}}`;
@@ -38,7 +39,8 @@ const STYLE_SOMBRE = `:root{color-scheme:dark!important;--bg:#111113;--card:rgba
 .marque-ic,.logo{background:#2E2E34!important}
 .tt-alerte{background:#3A2E12!important;border-color:#5A4718!important}.tt-alerte small{color:#F2C45A!important}
 .tt-tag.actif{background:#EDEDEB!important;color:#141414!important;border-color:#EDEDEB!important}
-.tt-cpt-s .rail,.tt-ch .rail{background:#2C2C31!important}:root{--remplir:#5B8CFF}`;
+.tt-cpt-s .rail,.tt-ch .rail{background:#2C2C31!important}
+:root{--remplir:#5B8CFF}`;
 
 function rendre(){
   return `<div class="jt-tete"><div style="flex:1;min-width:0"><h1>Jetons</h1></div></div>`;
