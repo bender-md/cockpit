@@ -405,9 +405,6 @@ function rendreEvts(){
   else if(finale && finale.ok && (() => { const e = [...EVTS].reverse().find(x => x.k === "texte"); return META?.question || choixDuTexte(e?.texte).length || (e && META?.choix?.t === e.t && (META.choix.liste || []).length); })()){  // un bloc ```choix (ou les choix de Haiku) suffit
     const e = [...EVTS].reverse().find(x => x.k === "texte"), l = rapidesAdaptes(e?.texte, e);
     if(l.length) html += `<div class="cl-rapides" role="group" aria-label="Réponses rapides">${l.map(x => `<button data-cl-rapide="${esc(x)}">${esc(x)}</button>`).join("")}</div>`; }
-  { const x = ctxInfo(META); if(finale && !enCours() && x && x.pct >= 70) html += `<div class="cl-carte cl-charge"><b>${ic2("recharger", 18)} Conversation chargée à ${x.pct} %</b>
-      <small>Claude relit tout à chaque message : il devient plus lent et use plus vite tes quotas. Repars à neuf : l'historique reste ici, Claude reprend avec un résumé.</small>
-      <button class="cl-oui" data-cl-repartir>Repartir à neuf</button></div>`; }
   // déjà relu par la boucle de suivi pendant l'envoi : le vrai message est dans le fil, pas de doublon
   if(EN_ENVOI && (EVTS.some(e => e.k === "moi" && e.texte === EN_ENVOI.texte && (e.t || 0) >= EN_ENVOI.le - 30) || Date.now() / 1000 - EN_ENVOI.le > 90)) EN_ENVOI = null;
   if(EN_ENVOI) html += `${EN_ENVOI.ims.length ? `<div class="cl-ims">${EN_ENVOI.ims.map(u => `<img src="${esc(u)}" alt="Image jointe">`).join("")}</div>` : ""}<div class="cl-moi cl-part">${CK.md(EN_ENVOI.texte)}</div>`;

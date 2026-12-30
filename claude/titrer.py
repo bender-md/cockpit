@@ -137,7 +137,7 @@ def main(conv, force=False):
     n = a_titrer(m, evts, force)
     if not n:
         titre = ""
-    elif n > PALIERS[-1] and m.get("titre_auto"):
+    elif n > 1 and m.get("titre_auto"):
         titre = reverifier(m.get("titre") or "", contexte_recent(evts))
         if not titre:  # titre gardé : on note quand même le passage pour ne pas redemander avant 4 messages
             with open(os.path.join(dossier, ".verrou"), "a") as v:
