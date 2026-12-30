@@ -110,6 +110,7 @@ if command -v tailscale >/dev/null && tailscale status >/dev/null 2>&1; then
   tailscale serve --bg --https=443 "http://127.0.0.1:${PORT_COCKPIT:-9131}" >/dev/null || echo "⚠ tailscale serve a échoué (HTTPS activé dans la console Tailscale ?)"
 fi
 
+systemctl start cockpit-collecte.service 2>/dev/null || true  # la page VPS voit tout de suite les services qui viennent de démarrer
 verifier || true
 echo
 echo "Abonnement Claude : $(grep -oP "^COCKPIT_FORFAIT=\K.*" "$CONF")"
