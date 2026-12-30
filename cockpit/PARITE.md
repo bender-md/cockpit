@@ -33,7 +33,7 @@ de l'agent de messagerie, de la musique, de la Touch Bar, des favoris enregistr�
 | Dictée dans la saisie (bille, annuler, Entrée = transcrire et envoyer, correction qui enrichit le dictionnaire) et bandeau « Remettre » des dictées ratées | oui | oui | service de dictée du kit (dictee/), servi par le Cockpit sur /dictee/ |
 | « AirDrop maison » : fichiers reçus du raccourci iPhone/Mac, bandeau + Joindre (`/claude/partage(s)`) | oui | oui | tout type de fichier (élargi ici le 11/12, reporté dans l'origine le 16/12) ; raccourci lancé seul : « Ce que j'ai copié ». Origine seulement (16/12) : fichier sans nom renommé d'après son contenu (nommer_partage, Haiku), et sans limite de taille (réception en flux, Joindre par référence, trombone > 20 Mo par /claude/partage?pris=1), à reporter ici |
 | Réponses rapides : bloc ```choix, ligne « 👉 À toi », boutons de secours (`choix.py`) | oui | oui | |
-| Titre automatique (Haiku), revérifié tous les 4 messages, jamais si renommé à la main (`titrer.py`) | oui | oui | |
+| Titre automatique (Haiku), revérifié au 10e, au 30e, puis tous les 30 messages, jamais si renommé à la main (`titrer.py`) | oui | oui | |
 | « ⏱️ ≈ … » → « fini vers HH:MM », dépassement signalé | oui | oui | |
 | Barre d'avancement TaskCreate/TaskUpdate fondue dans « Claude travaille · … » | oui | oui | |
 | Point des assistants toutes les 3 min (pastille vivante), reprise auto des équipes coupées | oui | oui | |

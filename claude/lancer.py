@@ -464,7 +464,7 @@ class Tour:
                    MCP_CONNECTION_NONBLOCKING="false",  # attendre les connexions (connecteurs claude.ai) avant de répondre
                    # Claude Code arrête sinon les assistants de fond 10 min après la fin de la réponse ; 0 = attendre leur fin
                    CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS="0",
-                   CLAUDE_CODE_AUTO_COMPACT_WINDOW=str(FENETRE_RESUME),  # alerte_contexte.py prévient bien avant
+                   CLAUDE_CODE_AUTO_COMPACT_WINDOW=str(FENETRE_RESUME),  # taille à partir de laquelle Claude Code résume le début
                    LC_COCKPIT_CONV=self.conv)  # la conversation, pour les hooks (transmise aussi par ssh, comme tout LC_*)
         if connexions:
             env["CLAUDE_CONNEXIONS"] = "1"
