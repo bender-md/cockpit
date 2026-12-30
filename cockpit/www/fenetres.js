@@ -215,7 +215,8 @@
         // 04/12 : un clic dans une fenêtre ne remonte pas au Cockpit, il ferme la liste ⌄ ici
         w.addEventListener("pointerdown", () => { if(document.querySelector(".fen-menu,.fen-aide")){ fermerMenu(); MENU_DE = null; ANCRE = null; } }, true);
         // une nouvelle conversation : elle s'ouvre déjà vide (?fenetre=nouvelle) ; le curseur va dans sa saisie
-        if(k.startsWith("n:") && cadres[k] === f){ let n = 0; const go = () => { const t = w.document.getElementById("cl-texte"); if(t) t.focus(); else if(++n < 20) setTimeout(go, 150); }; go(); }
+        if(k.startsWith("n:") && cadres[k] === f){ let n = 0; const go = () => { const t = w.document.getElementById("cl-texte"), ici = document.activeElement;  // reposé pendant ≈ 1,5 s : la page se redessine en se chargeant
+          if(t && w.document.activeElement !== t && (!ici || ici === document.body || ici === f || ici.tagName === "BUTTON")) t.focus({preventScroll: true}); if(++n < 10) setTimeout(go, 150); }; go(); }
         // 02/12 : un volet ouvert dans une fenêtre
         // (options, contexte, choix du modèle…) l'agrandit le temps qu'il reste ouvert ; elle reprend sa place à sa fermeture.
         // Les liens, images et sites, eux, s'ouvrent par-dessus tout le Cockpit (liens.js)

@@ -21,7 +21,7 @@ Changer d'abonnement : `/opt/cockpit/forfait.sh max` (ou `pro`).
 ## Ce que la version 2 apporte (décembre 2026)
 - **Dictée** gratuite et sans limite sur le serveur (Parakeet) : elle écrit pendant qu'on parle, ne perd plus un vocal si la connexion coupe, et
   surligne un mot douteux au lieu d'ouvrir une fenêtre.
-- **Plusieurs fenêtres** sur ordinateur : toutes les conversations rangées par état, nouvelle fenêtre directement vide, moins de batterie.
+- **Plusieurs fenêtres** sur ordinateur : une nouvelle conversation s'ouvre vide dans sa fenêtre, plus par-dessus une ancienne ; toutes les conversations rangées par état ; moins de batterie.
 - **Conversations** : message affiché dès l'envoi, assistants plus coupés, anneau qui montre la place prise, « Repartir à neuf » d'un toucher.
 - **Fichiers** : tous les types, sans limite de taille ; un PDF s'ouvre au lieu de se télécharger.
 - **Plus rapide** : l'appli s'ouvre tout de suite, même en réseau faible. Quotas relus en quelques secondes.

@@ -1912,7 +1912,8 @@ function brancherFil(){
       t.value = ""; t.dispatchEvent(new Event("input")); t.focus({preventScroll: true}); };
   });
   document.querySelectorAll("[data-cl-nouvelle]").forEach(b => b.onclick = () => {
-    if(TEL()) return ouvrirNouvelle();  // 11/12 : téléphone → la fenêtre « Nouvelle conversation » (comme le + rond)
+    if(TEL() && !/[?&]fenetre=/.test(location.search)) return ouvrirNouvelle();  // dans une des « Plusieurs fenêtres » : la page vide, jamais une fenêtre par-dessus
+     // 11/12 : téléphone → la fenêtre « Nouvelle conversation » (comme le + rond)
     ouvrir("");
     if(TEL()){ NOUVELLE = true; if(!history.state?.clNouv) history.pushState({clNouv: 1}, "", "#claude"); }  // téléphone : l'écran « nouvelle conversation », retour = la liste
     else history.replaceState(null, "", "#claude");
