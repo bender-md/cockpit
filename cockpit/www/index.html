@@ -728,8 +728,7 @@ CK.detailHumain = detailHumain;
 function enLigne(s){  // texte déjà échappé → gras, italique, code, liens
   s = s.replace(/`([^`\n]+)`/g, "<code>$1</code>");
   s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  // [titre](#claude:<id>) ouvre la conversation à la place de celle qu'on lit
-  s = s.replace(/\[([^\]\n]+)\]\((#claude:[\w-]+)\)/g, '<a href="$2">$1</a>');
+  s = s.replace(/\[([^\]\n]+)\]\((#[\w:.%-]+)\)/g, '<a href="$2">$1</a>');  // 30/12 : une page du Cockpit (#claude:<id>, #fm-cal…), même fenêtre
   // une adresse nue : sans les ** du gras ni la ponctuation collée à la fin (« …/propositions/** » donnait une page 404, 28/10) ;
   // une page de ce serveur s'ouvre dans la même fenêtre, une adresse d'ailleurs dans un nouvel onglet
   s = s.replace(/(^|[^"'>=])(https?:\/\/[^\s<)*]+)/g, (t, av, u) => { const m = u.match(/^(.*?)([.,;:!?»]*)$/), url = m[1];

@@ -728,7 +728,7 @@ function feuilleAvance(){
    avec un dictionnaire) rend un texte propre, ajouté au brouillon. À l'envoi, le texte final repart au service : ce que tu as
    corrigé à la main enrichit le dictionnaire (POST dictee/correction). */
 const DICTEE_URL = "dictee";
-const DICTEE = {etat: "repos", ouvertures: 0, vites: [], verifs: 0, reco: null, directOn: false, directBase: "", directSess: "", rec: null, flux: null, morceaux: [], debut: 0, minuteur: 0, ids: [], veille: 0, annule: false, ctrl: null, envoi: false};
+const DICTEE = {etat: "repos", attend: false, pretA: 0, ouvertures: 0, vites: [], verifs: 0, reco: null, directOn: false, directBase: "", directSess: "", rec: null, flux: null, morceaux: [], debut: 0, minuteur: 0, ids: [], veille: 0, annule: false, ctrl: null, envoi: false};
 // 05/11 : sur l'iPhone (appli d'accueil), chaque nouvel accès au micro après un changement
 // de # redemande la permission. Le micro reste donc en veille 3 min après une dictée et sert à la suivante, puis il est coupé
 // (tout de suite si l'appli passe en arrière-plan). Reste la demande à chaque relance de l'appli (bug WebKit, pas de solution).
@@ -754,9 +754,19 @@ function chronoMicro(){
   t.placeholder = DICTEE.etat === "ecoute" ? "J'écoute… parle normalement" : DICTEE.etat === "transcrit" ? "J'écris ce que tu as dit…" : t.dataset.ph;
   t.classList.toggle("cl-dicte", DICTEE.etat !== "repos");
   const c = document.querySelector("#cl-onde .cl-onde-t");
-  if(c) c.textContent = DICTEE.etat === "transcrit" ? "J'écris…" : DICTEE.ouvre && DICTEE.etat === "ecoute" ? "Un instant…" : dureeMicro();
+  if(c) c.textContent = DICTEE.etat === "transcrit" ? "J'écris…" : attenteMicro() ? "Patiente…" : DICTEE.etat === "ecoute" && Date.now() - DICTEE.pretA < 1500 ? "Parle !" : dureeMicro();
 }
-function majOuvre(){ document.getElementById("cl-form")?.classList.toggle("cl-ouvre", !!DICTEE.ouvre && DICTEE.etat === "ecoute"); chronoMicro(); }
+// le micro est vraiment prêt quand du son arrive (l'iPhone ne livre que du silence pur au début) : « Patiente… », puis « Parle ! », puis le temps
+function attenteMicro(){ return DICTEE.etat === "ecoute" && !!(DICTEE.ouvre || DICTEE.attend); }
+function guetterSon(jeton){
+  const t0 = Date.now(); DICTEE.attend = true;
+  const guet = setInterval(() => {
+    if(jeton !== DICTEE.ouvertures || DICTEE.etat !== "ecoute"){ DICTEE.attend = false; return clearInterval(guet); }
+    if(!DICTEE.sonEntendu && Date.now() - t0 < 1500) return;  // pièce très calme ou son illisible : on n'attend pas plus
+    clearInterval(guet); DICTEE.attend = false; DICTEE.pretA = Date.now(); majOuvre(); setTimeout(chronoMicro, 1550);
+  }, 40);
+}
+function majOuvre(){ document.getElementById("cl-form")?.classList.toggle("cl-ouvre", attenteMicro()); chronoMicro(); }
 function dureeMicro(){ const s = Math.floor((Date.now() - DICTEE.debut) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
 function majMicro(){
   const b = document.getElementById("cl-micro"); if(!b) return;
@@ -954,7 +964,7 @@ async function brancherMicro(jeton){
     }
     // arrêtée (croix, Échap, 2e toucher) ou relancée pendant l'ouverture : ce micro-là ne sert plus
     if(jeton !== DICTEE.ouvertures || DICTEE.etat !== "ecoute"){ flux.getTracks().forEach(x => x.stop()); return false; }
-    DICTEE.flux = flux; noteDictee("micro ouvert"); DICTEE.ouvre = false; DICTEE.debut = Date.now(); majOuvre();
+    DICTEE.flux = flux; noteDictee("micro ouvert"); DICTEE.ouvre = false; DICTEE.debut = Date.now(); guetterSon(jeton); majOuvre();
   } else noteDictee("micro déjà ouvert");
   // l'iPhone peut couper le micro de l'enregistrement (ex. quand sa reconnaissance vocale le prend) : on le note, et on rend
   // le micro à l'enregistrement en arrêtant le direct (le texte propre compte plus que l'aperçu)
@@ -1440,7 +1450,7 @@ function apprendreDictee(texte){
 
 function composer(){
   const bloque = ENVOI;
-  return `<form class="cl-composer${DICTEE.ouvre && DICTEE.etat === "ecoute" ? " cl-ouvre" : ""}" id="cl-form" data-dictee="${DICTEE.etat}">
+  return `<form class="cl-composer${attenteMicro() ? " cl-ouvre" : ""}" id="cl-form" data-dictee="${DICTEE.etat}">
     <div class="cl-partages" id="cl-partages">${blocPartages()}</div>
     <div class="cl-partages cl-oubliees" id="cl-oubliees">${blocOubliees()}</div>
     <div class="cl-pieces" id="cl-pieces">${apercus()}</div>
